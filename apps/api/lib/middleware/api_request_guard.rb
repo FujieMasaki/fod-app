@@ -19,6 +19,11 @@
 #    任意の大きさの本文を解析させられる。長さの無い（chunkedの）本文は受け付けない。ここで防げるのは解析だけで、
 #    本文の受け取りそのものは、Pumaの`http_content_length_limit`（`config/puma.rb`）が止める。
 #
+# 4. multipartの解析が書き出す一時ファイル（録音そのもの）を、requestの終わりに必ず消す。API-onlyのRailsは
+#    `Rack::TempfileReaper`を入れず、入れても解析が途中で失敗したときの一時ファイルはRackが`env`に登録しないため
+#    拾えない。そこで一時ファイルを作る関数（`rack.multipart.tempfile_factory`）を差し替えて作ったものを覚え、
+#    `ensure`で消す。解析はどれもこのmiddlewareより下流で起きるので、成功・拒否・解析の失敗のどの経路でも消える。
+#
 # JSONのbodyの不正なUTF-8は`config/initializers/json_request_body.rb`が解析の失敗にする。`/auth/...`
 # （Googleログインのform POST）はJSON APIではないので対象にしない。
 class ApiRequestGuard
@@ -38,10 +43,21 @@ class ApiRequestGuard
     path = ActionDispatch::Journey::Router::Utils.normalize_path(request.path_info)
     return @app.call(env) unless path == API_PATH || path.start_with?("#{API_PATH}/")
 
+    tempfiles = track_multipart_tempfiles(env)
     guard(env, request, path)
+  ensure
+    tempfiles&.each(&:close!)
   end
 
   private
+
+  def track_multipart_tempfiles(env)
+    [].tap do |tempfiles|
+      env[Rack::RACK_MULTIPART_TEMPFILE_FACTORY] = lambda do |filename, content_type|
+        Rack::Multipart::Parser::TEMPFILE_FACTORY.call(filename, content_type).tap { tempfiles << it }
+      end
+    end
+  end
 
   def guard(env, request, path)
     return invalid_format("body") if body?(request) && !accepted_media_type?(request, path)

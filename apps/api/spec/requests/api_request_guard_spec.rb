@@ -92,6 +92,19 @@ RSpec.describe ApiRequestGuard do
       expect(field_errors).to eq([{ "field" => "body", "code" => "invalid_format" }])
     end
 
+    it "multipartの解析が書き出した一時ファイル（音声）は、Controllerまで届いても解析に失敗しても、requestの終わりに消す" do
+      paths = []
+      allow(Tempfile).to receive(:new).and_wrap_original do |original, *args, **kwargs|
+        original.call(*args, **kwargs).tap { |file| paths << file.path if file.path.include?("RackMultipart") }
+      end
+
+      post_multipart(multipart_body("x", [["duration_seconds", "120"], ["audio", "\x1A\x45\xDF\xA3", "a.webm"]]))
+      post_multipart("--x\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"a\"\r\n\r\ntruncated")
+
+      expect(paths.size).to eq(2)
+      expect(paths.map { File.exist?(it) }).to all(be(false))
+    end
+
     it "壊れたmultipartは500にせず422にする" do
       post_multipart("--x\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"a\"\r\n\r\ntruncated")
 
