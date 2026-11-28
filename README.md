@@ -62,7 +62,7 @@ Focus on Dotでは、実装だけではなく、個人プロダクトとして�
 
 クライアント側の体験を中心にした、Vite + React + TanStack Router構成のアプリケーションです。
 
-ブラウザ上での音声録音や画面遷移など、クライアント側の体験がプロダクトの中心となるため、SPAをベースにしています。
+ブラウザ上での音声録音や画面遷移など、クライアント側の体験がプロダクトの中心となるため、SPAをベースにしています。理由は [`docs/architecture.md`](docs/architecture.md) の「決定済み」に記録しています。
 
 ブラウザ側の状態はSession ProviderとTanStack Queryで管理しています。ルーティングは `apps/web/src/router.tsx` で定義しています。
 
@@ -96,10 +96,12 @@ User、認証、Dot、音声、AI処理のプロダクトAPIは未実装です�
 | [`docs/future-candidates/`](docs/future-candidates/README.md) | MVP範囲外の将来機能候補の蓄積場所（1候補1ファイル） |
 | [`docs/product.md`](docs/product.md) | MVPの目的、範囲、作らないこと、未決定事項 |
 | [`docs/journaling.md`](docs/journaling.md) | 録音から振り返りまでの現行仕様とMVP受け入れ条件 |
+| [`docs/dot-follow-up.md`](docs/dot-follow-up.md) | 保存したDotに対して任意で行う深掘り対話の体験方針（未実装） |
 | [`docs/privacy.md`](docs/privacy.md) | 個人データの最小化、外部送信、固有名詞と削除に関する横断仕様 |
 | [`docs/dot-history.md`](docs/dot-history.md) | 複数Dotの履歴体験と時間軸の検証候補 |
 | [`docs/architecture.md`](docs/architecture.md) | 現在の構成と継続する設計判断 |
 | [`docs/development/`](docs/development/) | frontend / backend実装時の判断基準、PRの分割と人間のレビューの規約 |
+| [`docs/design-system.md`](docs/design-system.md) | UIを実装・変更する際のデザイン基準 |
 | [`docs/code-review/`](docs/code-review/) | frontend / backend / 仕様・設計文書のレビューの確認・報告方法、Codexの最終チェック、探索的な監査の観点 |
 | [`docs/implementation-plans/`](docs/implementation-plans/) | 変更単位の判断と検証履歴 |
 
@@ -142,7 +144,7 @@ GitHub Actionsでは、Pull Request・`main` へのPush・手動実行時に以�
 Node.js / pnpmのバージョンは `package.json` から取得し、pnpm storeをキャッシュした上で `--frozen-lockfile` を使用して依存関係をインストールしています。
 `VRT`は依存とNode.jsをPlaywrightのコンテナの中で用意するため、このバージョンの取得とcacheの対象外です。
 
-Dependabotによるnpm / pnpmおよびGitHub Actionsの依存関係更新も設定しています。
+Dependabotによるnpm / pnpm・Bundler（`apps/api`）およびGitHub Actionsの依存関係更新も設定しています。
 
 ## Local Git Hooks
 
@@ -163,14 +165,14 @@ Production BuildはローカルでのPushを遅くしないため、CI側で実�
 
 ## Claude Codeでのタスク実行
 
-実装系のタスク（`docs/tasks/`）は、Claude Codeに「TASK-008を進めて」と依頼するか、`/run-task TASK-008` と入力すると、着手可否の確認から、PR作成、機械のレビュー（セルフレビュー → サブエージェント → Codex）、人間のレビュー用ガイドの作成まで止まらずに進みます。PRはレビュー対象のファイルが1つあたり20個までになるよう分けられます。分けたときは、`main`へのメインのPR（統合ブランチ）と、そこへ向けたサブのPRができます。人間はすべてのサブのPRがLGTMになってからまとめてレビューし、サブのPRを統合ブランチへ、最後にメインのPRを`main`へマージします（[`docs/development/pull-requests.md`](docs/development/pull-requests.md)）。PRを分けるときに使う`git merge`・`gh pr edit`・`gh api`などは`.claude/settings.json`の許可ルールにないため、追加するまでは実行のたびに確認が出ます（定期実行のように確認を出せない実行では拒否されうるため、そのときは止まります）。自然文でもSkillは起動しますが、確実に起動したいときは `/run-task` を使ってください。対象の条件は[`docs/tasks/README.md`](docs/tasks/README.md)を参照してください。
+実装系のタスク（`docs/tasks/`）は、Claude Codeに「TASK-008を進めて」と依頼するか、`/run-task TASK-008` と入力すると、着手可否の確認から、PR作成、機械のレビュー（セルフレビュー → サブエージェント → Codex）、人間のレビュー用ガイドの作成まで止まらずに進みます。PRはレビュー対象のファイルが1つあたり20個までになるよう分けられます。分けたときは、`main`へのメインのPR（統合ブランチ）と、そこへ向けたサブのPRができます。人間はすべてのサブのPRがLGTMになってからまとめてレビューし、サブのPRを統合ブランチへ、最後にメインのPRを`main`へマージします（[`docs/development/pull-requests.md`](docs/development/pull-requests.md)）。PRを分けるときに使う`git merge`・`gh pr edit`・`gh api`や、レビュー用ガイドのリンクをPR本文に貼る`gh pr edit`（分けないPRでも使う）などは`.claude/settings.json`の許可ルールにないため、追加するまでは実行のたびに確認が出ます（定期実行のように確認を出せない実行では拒否されうるため、そのときは止まります。ただし、ガイドのリンクを貼る`gh pr edit`の拒否では止まらず、URLを完了報告に書いて続けます）。自然文でもSkillは起動しますが、確実に起動したいときは `/run-task` を使ってください。対象の条件は[`docs/tasks/README.md`](docs/tasks/README.md)を参照してください。
 
 作業ブランチは `<type>/task-<3桁の番号>-<slug>`（例: `feat/task-008-dot-history`）です。PRを分けるときは `<type>/task-<3桁の番号>-<順番>-<slug>`（例: `feat/task-008-1-dot-model`）にします。`<type>` はそのタスクの主な変更の種別で、`feat` / `fix` / `refactor` / `chore` / `docs` / `test` のいずれかを使います。以下のhookはこの形のブランチ名でのみ働きます。
 
 | Hook | 対象 | 内容 |
 | --- | --- | --- |
 | Stop | `<type>/task-*` ブランチ | CI相当の検査（変更範囲はCIと同じ判定。サブのPRのブランチではCIがPRのbaseとの差分、hookが`origin/main`との差分を見るため、hookの方が広い）、コミット・push・PRの有無を確かめ、満たすまで作業に差し戻す |
-| PreToolUse | すべて | `--no-verify`、force push、mainへのpush、送信先を明示しないpush、`gh pr merge`、帰属トレーラーを拒否する |
+| PreToolUse | すべて | `--no-verify`、force push、mainへのpush、送信先を明示しないpush、`gh pr merge`、帰属トレーラーを拒否する。本体のcheckout（`git worktree add`で作ったものではない作業ツリー）では、`<type>/task-*` ブランチへの `git switch` / `git checkout` と `gh pr checkout` も拒否する（同じcheckoutの別のセッションが、そのタスクの品質ゲートで差し戻されないように）。タスクのブランチはそのタスクのworktreeで扱う |
 | PostToolUse | `<type>/task-*` ブランチ | 編集したファイルだけESLint / RuboCopを実行し、結果をClaudeに返す |
 
 無人で進めるため、セッションは `acceptEdits`（またはauto）のpermission modeで開始してください。`bypassPermissions` は使いません。
