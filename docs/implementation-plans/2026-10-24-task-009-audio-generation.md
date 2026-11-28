@@ -361,6 +361,8 @@ Web: DELETE /generations/{id}/transcript → transcript_withheld_at → cleanup
     Puma...」を出し、Pumaごと止まった（起動から約6秒、終了コードは0）。待ち受けを始めてから止まるまでの数秒はrequestを
     受け付ける。未設定（既定の5）では、Pumaとsupervisor・dispatcher・worker（`pool_size: 3`）が起動し続け、`/up`が200を返した。
   - `cd apps/api && bundle exec rspec`: 690 examples, 0 failures（6番目のPRの`273f7d9`、2026-10-27。5番目の`24b7d6c`を取り込んだ版）。
+    `main`（`8aa5bea`）と2番目の`58210b1`を取り込んだ後（2026-11-29、Puma 8.1.2・Rails 8.1.4.1）は698 examples, 0 failures。
+    `bundle exec bundler-audit check`はNo vulnerabilities found。
   - `bundle exec rubocop`: no offenses。`bundle exec brakeman -q`: No warnings。`bundle exec bundler-audit check`:
     crassの指摘（GHSA-pq4g-8rxf-4g29）を1.0.8へ上げて解消した（mainも同じ版へ上げた。2026-10-27に取り込んだ）。
     6番目のPRの時点で`bundle exec bundler-audit check`はNo vulnerabilities found。
@@ -419,6 +421,9 @@ Web: DELETE /generations/{id}/transcript → transcript_withheld_at → cleanup
 | #108（関連） | `251bd00` | #103〜#105のレビューで続いた型を、backendのレビュー観点に足した |
 
 統合ブランチには2026-10-27に`main`（`6ecce8c`）を取り込み、各PRへ`git merge`で送った（コンフリクトは無い）。
+2026-11-29に、依存の監査（bundler-audit）がRails・Puma・rack等の新しいadvisoryで失敗したため、`main`（`8aa5bea`）を
+もう一度取り込んだ（人間の判断）。コンフリクトは2番目のPRの`Gemfile.lock`（このタスクで足したgemを残し、版は`main`に揃えた）
+と6番目のPRのこのPlanの検証結果だけ。Pumaは8.0.2から8.1.2、Railsは8.1.3.1から8.1.4.1へ上がった。
 
 人間の判断（2026-10-25〜27）:
 
