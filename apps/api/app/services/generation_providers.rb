@@ -15,7 +15,12 @@ module GenerationProviders
                 Aws::Errors::ChecksumError, Aws::Errors::RetryCapacityNotAvailableError,
                 # 呼び出しの途中で認証情報を取り直すとき（ECSのtask role）の失敗
                 Aws::Errors::MetadataParserError, Aws::ECSCredentials::TokenFileReadError,
-                Aws::ECSCredentials::InvalidTokenError].freeze
+                Aws::ECSCredentials::InvalidTokenError,
+                # 2xxの応答のbodyが壊れていたときの解析の失敗（JSONはBedrock・Transcribe、XMLはS3・STS）
+                Aws::Json::ParseError, Aws::Xml::Parser::ParsingError].freeze
+  # 送り先は東京の既定のendpointに限る。環境変数（`AWS_ENDPOINT_URL`・`AWS_ENDPOINT_URL_<SERVICE>`）や`~/.aws`の
+  # `endpoint_url`による上書きを読まない（残っていると、音声・文字起こしをAWS以外へ送り、STSの確認も偽の応答で通り得るため）
+  CLIENT_OPTIONS = { logger: nil, http_wire_trace: false, ignore_configured_endpoint_urls: true }.freeze
   # Bedrockの呼び出しはSDKに自動で再送させない（同じ生成を二重に消費しないため。失敗は再試行の手順で扱う）。
   # 再送の方式を`standard`に固定し、試行を1回にする（`retry_limit`は`legacy`のときだけ効き、方式と回数は環境変数
   # `AWS_RETRY_MODE`・`AWS_MAX_ATTEMPTS`でも変わるため、両方をここで決める）。
@@ -56,7 +61,7 @@ module GenerationProviders
         return @credentials if @credentials
 
         expected = GenerationSettings.app_account_id
-        sts ||= Aws::STS::Client.new(region: GenerationSettings.region, logger: nil)
+        sts ||= Aws::STS::Client.new(region: GenerationSettings.region, **CLIENT_OPTIONS)
         actual = sts.get_caller_identity.account
         raise Mismatch, "AWS caller is not the app account; nothing was sent" unless actual == expected
 
@@ -88,7 +93,7 @@ module GenerationProviders
     def aws_client(klass, **)
       GenerationSettings.verify_ready!
       credentials = CallerAccountGuard.verify!
-      klass.new(region: GenerationSettings.region, credentials:, logger: nil, http_wire_trace: false, **)
+      klass.new(region: GenerationSettings.region, credentials:, **CLIENT_OPTIONS, **)
     # STSの呼び出しが通信の失敗・throttling等で失敗したときは、待てば直り得る外部の失敗として扱う（準備ができていない
     # 失敗にすると、呼ぶ側が待たずに処理を失敗にするため）
     rescue Aws::Errors::ServiceError, Seahorse::Client::NetworkingError => e
