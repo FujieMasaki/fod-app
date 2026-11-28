@@ -7,10 +7,10 @@
 #
 # 枠は固定（RateLimiter）で、1日の枠はUTCの0時（日本時間の9時）で切り替わる。
 module GenerationThrottle
+  UPLOAD_DAILY = RateLimiter.new(name: "generation_upload_user_daily", limit: 20, period: 1.day)
   LIMITERS = {
     recording_attempt: [RateLimiter.new(name: "generation_recording_attempt_user", limit: 60, period: 1.hour)],
-    upload: [RateLimiter.new(name: "generation_upload_user", limit: 60, period: 1.hour),
-             RateLimiter.new(name: "generation_upload_user_daily", limit: 20, period: 1.day)],
+    upload: [RateLimiter.new(name: "generation_upload_user", limit: 60, period: 1.hour), UPLOAD_DAILY],
     retry: [RateLimiter.new(name: "generation_retry_user", limit: 30, period: 1.hour),
             RateLimiter.new(name: "generation_retry_user_daily", limit: 20, period: 1.day)]
   }.freeze
@@ -21,4 +21,8 @@ module GenerationThrottle
   def hit(operation, user)
     LIMITERS.fetch(operation).map { it.hit(user.id) }.reject(&:allowed?).map(&:retry_after_seconds).max
   end
+
+  # 送信の1日の枠に余りがあるかを、数えずに確かめる（無ければ枠が空くまでの秒数、あればnil）。録音attemptの発行で
+  # 使い、録り終えてから送信で拒まれて録音を失うのを、録る前に止める（人間の判断、2026-11-29）
+  def upload_daily_wait(user) = UPLOAD_DAILY.wait_seconds(user.id)
 end

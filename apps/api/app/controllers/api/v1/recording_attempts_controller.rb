@@ -8,7 +8,9 @@ module Api
       def create
         return render_problem(:account_deletion_in_progress) if current_user.deletion_requested?
 
-        retry_after = GenerationThrottle.hit(:recording_attempt, current_user)
+        # 送れない日に発行の枠まで減らさないよう、発行を数える前に確かめる
+        retry_after = GenerationThrottle.upload_daily_wait(current_user) ||
+                      GenerationThrottle.hit(:recording_attempt, current_user)
         return render_problem(:rate_limited, retry_after_seconds: retry_after) if retry_after
 
         attempt, token = RecordingAttemptToken.issue(current_user)

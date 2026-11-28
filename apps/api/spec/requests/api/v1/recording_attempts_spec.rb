@@ -45,5 +45,30 @@ RSpec.describe "Recording attempts" do
       expect(response.parsed_body["retry_after_seconds"]).to be_positive
       assert_response_schema_confirm(429)
     end
+
+    context "when 発行の前に送信の1日の枠を確かめる" do
+      let(:daily) { GenerationThrottle::UPLOAD_DAILY }
+
+      def use_uploads(times) = times.times { daily.hit(user.id) }
+
+      it "使い切っていたら、録る前に429で止め、発行の枠も数えない", :fixed_time do
+        use_uploads(daily.instance_variable_get(:@limit))
+
+        expect { issue }.not_to change(RateLimitCounter, :count)
+
+        expect(problem_code).to eq("rate_limited")
+        expect(response.parsed_body["retry_after_seconds"]).to be_between(1, 1.day.to_i)
+        assert_response_schema_confirm(429)
+      end
+
+      it "1回でも余りがあれば発行し、送信の枠は数えない", :fixed_time do
+        use_uploads(daily.instance_variable_get(:@limit) - 1)
+
+        issue
+
+        expect(response).to have_http_status(:created)
+        expect(daily.hit(user.id)).to be_allowed
+      end
+    end
   end
 end
