@@ -79,6 +79,49 @@ RSpec.describe GenerationProviders do
       .to raise_error(GenerationProviders::Error) { expect(it.cause).to be_nil }
   end
 
+  [
+    Aws::Json::ParseError.new(JSON::ParserError.new("body")),
+    Aws::Xml::Parser::ParsingError.new("body", 1, 1)
+  ].each do |error|
+    it "応答の解析の失敗（#{error.class.name}）も、messageを写さずに外部の失敗として包む" do
+      store = AudioStore.new(client: Aws::S3::Client.new(stub_responses: true, region: "ap-northeast-1"), bucket: "b")
+      allow(store.instance_variable_get(:@client)).to receive(:put_object).and_raise(error)
+
+      expect { store.put("audio/x/1", "bytes", content_type: "audio/webm") }
+        .to raise_error(GenerationProviders::Error) { expect([it.message, it.cause]).to eq(["#{error.class.name} from the provider", nil]) }
+    end
+  end
+
+  context "when 環境変数でendpointを上書きしている" do
+    around do |example|
+      names = %w[AWS_ENDPOINT_URL AWS_ENDPOINT_URL_S3 AWS_ENDPOINT_URL_STS]
+      original = names.index_with { ENV.fetch(it, nil) }
+      names.each { ENV[it] = "https://elsewhere.example" }
+      example.run
+    ensure
+      original.each { |name, value| ENV[name] = value }
+      described_class::CallerAccountGuard.reset
+    end
+
+    before do
+      allow(GenerationSettings).to receive(:app_account_id).and_return("111111111111")
+      allow(Aws::STS::Client).to receive(:new).and_wrap_original do |original_new, **options|
+        original_new.call(**options).tap do |sts|
+          sts.stub_responses(:get_caller_identity, account: "111111111111", arn: "arn", user_id: "u")
+        end
+      end
+      described_class::CallerAccountGuard.reset
+      described_class.reset
+    end
+
+    it "上書きを読まず、STSを含むどのclientも東京の既定のendpointへ送る" do
+      s3 = described_class.storage.instance_variable_get(:@client)
+
+      expect(Aws::STS::Client).to have_received(:new).with(hash_including(ignore_configured_endpoint_urls: true))
+      expect(s3.config.endpoint.to_s).to eq("https://s3.ap-northeast-1.amazonaws.com")
+    end
+  end
+
   it "clientを作る途中の失敗（認証情報の探索の誤り等）は、準備ができていない失敗として返す" do
     allow(described_class::CallerAccountGuard).to receive(:verify!).and_return(verified_credentials)
     allow(GenerationSettings).to receive(:app_account_id).and_return("111111111111")
