@@ -428,7 +428,8 @@ DELETE /api/v1/generations/:処理ID/transcript（client が全文を保存し�
 - 録音の発行・送信・再試行は、利用者ごとに1時間でそれぞれ60回・60回・30回までにする（`GenerationThrottle`）。送信と
   再試行は、加えてそれぞれ1日20回まで（UTCの0時で切り替わる）。Transcribeは音声の実際の長さで課金され、serverは申告の録音時間と
   大きさしか確かめないので、1日の回数で1アカウントの費用の最悪を抑える（2026-10-27にTASK-009で決定。前提と残るリスクは
-  TASK-009 Plan §13）。
+  TASK-009 Plan §13）。送信の1日の枠を使い切っている間は、録音の発行も数えずに確かめて`429`にする（録り終えてから
+  送信で拒まれて録音を失わないため。2026-11-29に決定）。
 - Bedrockへ送る全文は20,000字まで、Transcribeが書き出した結果は2MBまで読む。超えたら送らずに失敗にする（契約上は再試行できるが、同じ全文なので再試行しても成功しない。正規の30分の録音は約12,000字）。
   S3から読むときは、読む大きさの上限を必ず渡す（`AudioStore#read`）。
 - Job基盤をSolid Queueにしたので、Jobの引数はDB（`solid_queue_jobs.arguments`）に平文で残る。生成のJobの引数は
@@ -444,6 +445,8 @@ DELETE /api/v1/generations/:処理ID/transcript（client が全文を保存し�
   先に制限する（33MB）。本文の受け取りそのものはPumaの`http_content_length_limit`（34MB）が止める（guardが動くのは本文を
   受け取り終えた後のため）。Pumaはchunkedの本文も受け取り終えてから長さを付けて渡すので、guardの「長さの無い本文を受け付けない」
   分岐は保険になる。Pumaが返す`413`はProblemの形にならない。解析の失敗（Railsが包まない`Rack::BadRequest`を含む）は`422`にする。
+  解析が書き出した音声の一時ファイルは、`ApiRequestGuard`がrequestの終わりに必ず消す（API-onlyのRailsは`Rack::TempfileReaper`を
+  入れず、入れても解析が途中で失敗したときの一時ファイルは拾えないため、一時ファイルを作る関数を差し替えて覚える）。
 - AWSの呼び出しは`GenerationProviders`に集め、clientを作る前に呼び出し元がアプリ用アカウント（`FOD_APP_ACCOUNT_ID`）か
   を確かめる。SDKのloggerは付けない。regionは`ap-northeast-1`に固定する。bucket・role・アカウントIDは環境変数で渡し、
   model idとpromptは`config/generation.yml`で固定する。bucket・model id・アカウントIDのどれかが空の間は、生成のclient（S3・Transcribe・Bedrock）を作らない。
