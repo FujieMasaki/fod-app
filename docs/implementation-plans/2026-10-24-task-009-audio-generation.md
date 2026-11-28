@@ -343,7 +343,7 @@ Web: DELETE /generations/{id}/transcript → transcript_withheld_at → cleanup
     始まった次の試行を古い試行の結果で失敗にしうる。レビューの指摘）。
   - watchdogは、文字起こしを時間で打ち切らない（§13）。完了待ちが外部の失敗を受け続けたときは、文字起こしを始めて1時間で失敗にする。
   - 本文の受け取りそのものは、Pumaの`http_content_length_limit`（34MB。guardの33MBより1MB大きい）で止める（guardが動くのは
-    Pumaが本文を受け取り終えた後なので、guardだけでは解析しか防げない）。Puma（8.0.2）はchunkedの本文も受け取り終えると
+    Pumaが本文を受け取り終えた後なので、guardだけでは解析しか防げない）。Puma（8.0.2。2026-11-29にmainを取り込んだ後の8.1.2でもソースで同じことを確かめた）はchunkedの本文も受け取り終えると
     デコード後の長さを`CONTENT_LENGTH`に入れて渡すので、Puma配下ではchunkedも33MBの判定を受け、guardの「長さの無い本文を
     受け付けない」分岐は保険になる。
   - multipartの解析の失敗のうち、Railsが`ActionController::BadRequest`に包まないもの（長すぎるboundaryなど、
