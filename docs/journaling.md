@@ -25,7 +25,7 @@ Zodで検証したDotSessionをSession Provider（memory）へ保存
 
 | 段階 | 成功時の現行挙動 | 失敗・中断・再試行の現行挙動 |
 | --- | --- | --- |
-| 録音開始 | 録音画面はまず録音前の案内（§4。文面は[TASK-010 Plan §7-1](implementation-plans/2026-10-09-task-010-recording-consent.md)）を出し、「録音を始める」を押したときにだけマイクを要求する。マイクを開いてから、`audio/webm`（opus）か`audio/mp4`で録音を始め、波形を出す（2026-10-09にTASK-010で変更）。 | 権限拒否・非対応・マイクが無い・使えない場合は録音を始めず、理由と次の操作（もう一度試す・Homeへ戻る）を示す。録音したようには見せない。録音中にマイクが切れたら止め、「ここまでで整理する」か「録り直す」を選べる。unmount時は録音資源を解放し、音声を残さない。許可を待っている間に止めた・画面を離れた場合は、許可の後に録音を始めずstreamを止める。録音attemptの発行はまだ行わない（endpointが未実装。TASK-010の残り）。 |
+| 録音開始 | 録音画面はまず録音前の案内（§4。文面は[TASK-010 Plan §7-1](implementation-plans/2026-10-09-task-010-recording-consent.md)）を出し、「録音を始める」を押したときにだけマイクを要求する。マイクを開いてから、`audio/webm`（opus）か`audio/mp4`で録音を始め、波形を出す（2026-10-09にTASK-010で変更）。 | 権限拒否・非対応・マイクが無い・使えない場合は録音を始めず、理由と次の操作（もう一度試す・Homeへ戻る）を示す。録音したようには見せない。録音中にマイクが切れたら止め、「ここまでで整理する」か「録り直す」を選べる。unmount時は録音資源を解放し、音声を残さない。許可を待っている間に止めた・画面を離れた場合は、許可の後に録音を始めずstreamを止める。録音attemptの発行はまだ行わない（endpointはTASK-009でRailsに実装したが、Webの接続はTASK-010の残り）。 |
 | 録音停止 | 停止した録音（音声Blob・形式・録音時間）をSession Providerのmemoryへ渡し、`/processing`へ遷移する。30分に達したら自動で止めて同じく進む。 | 二重停止はUIで抑止する。1秒未満・音声なしの場合と、32,000,000 bytesを超えた場合は進まず、録り直しを案内する。`/processing`を録音なしで開いた（直接開いた・再読み込みした）場合は整理を始めず、録音への導線を出す。durationの再編集はない。 |
 | Dot生成 | `VITE_DOT_API_URL`が未設定なら約2.5秒後にローカルmockを返す。設定時は`${VITE_DOT_API_URL}/dot`へ本文なしのPOSTを行う。responseはZodで検証する。 | HTTP失敗またはschema不正ならErrorStateと再試行を表示する。再試行は同じ処理を再実行し、冪等性keyはない。 |
 | 保存と表示 | `DotSession`をSession Providerのmemoryにだけ持ち、`/dot`と`/reflection`で表示する。再読み込みすると消える。録音（音声・録音時間）は整理の成功で消える。 | 起動時に旧`fod.session.v1`を消す（TASK-007）。認証の終了・利用者の切り替わりで消える。`reset`関数はあるが、現行UIに削除・リセット操作はない。 |
@@ -47,7 +47,8 @@ Zodで検証したDotSessionをSession Provider（memory）へ保存
 4列目はTASK-002で採用した実サービスの方針である（2026-09-28採用、ゴミ箱と編集は2026-09-29に追加）。
 **Dotの行のうち、RDSの`dots`を正本にした保存先・本人だけの取得・`sentence`/`summary`の編集・ゴミ箱の外
 だけを返す取得は2026-10-05にTASK-008でRails APIに実装し、Webは2026-10-07にTASK-012で取得（Day・一覧・
-日の詳細）に接続した**。それ以外は未実装で、Dotを作る入口が無いため、1〜3列目の現在の実装は実装タスクまで
+日の詳細）に接続した**。Dotを作る入口はRailsの側をTASK-009で実装したが、Webは接続していない。それ以外は未実装で、Webから
+Dotを作れないため、1〜3列目の現在の実装は実装タスクまで
 変わらない。
 **保持期間と削除の契機は[`privacy.md`](./privacy.md) §5を正本とする**。この表は操作と受け渡しを
 示すもので、期間が食い違った場合はprivacy.md §5が優先する。判断の経緯と比較は
@@ -72,7 +73,8 @@ keyを作らず、文字起こしの端末保持は`sessionStorage`（タブを�
 - `VITE_DOT_API_URL`未設定時の`sampleSession`は、画面遷移と表示を確認するための固定mockである。
   録音内容を生成しておらず、保存もしていない。
 - 現在のRails APIには、認証（TASK-006）と、Dotの保存先・Day・日単位の一覧・日の詳細の取得・
-  `sentence`/`summary`の編集（TASK-008）がある。Dotを作る入口（`POST /api/v1/dots`）、AI処理、
+  `sentence`/`summary`の編集（TASK-008）がある。Dotを作る入口（`POST /api/v1/dots`）と文字起こし・生成の処理は
+  TASK-009でRailsに実装した（S3・IAM・Bedrockのmodel idは未設定で、実サービスでの確認は済んでいない）。
   ゴミ箱・削除の操作は実装されていない。WebはTASK-007で認証に接続し、録音・Dotの画面を
   ログインしてから開くようにした。履歴の取得APIにはTASK-012で接続し、`/day`・`/dots`でserverのDotを
   表示する。Dotを作るAPIには接続しておらず、Dot生成は認証の後も固定のmockを返す（mockの結果は`/dot`・
@@ -81,8 +83,8 @@ keyを作らず、文字起こしの端末保持は`sessionStorage`（タブを�
   正式なRails API契約を表すものではない。
 - 実サービスの正式な契約は[`contracts/openapi.yaml`](../contracts/openapi.yaml)を正本とする
   （2026-10-01にTASK-005で作成。運用は[`contracts/README.md`](../contracts/README.md)）。契約に
-  沿ったendpointはRailsに一部（認証・履歴の取得・編集）だけがあり、Webからの呼び出しは後続の実装
-  タスクまで存在しない。
+  沿ったendpointはRailsに一部（認証・履歴の取得・編集・録音attemptの発行と生成（TASK-009））だけがある。Webは
+  認証と履歴の取得に接続済みで、録音attemptの発行と生成のendpointはまだWebから呼んでいない。
 - 現行ErrorStateの「音声は保存されています」という文言は実装と一致しない。音声Blobは保存されず、
   再試行時にも音声を再送できない。この差異を解消する変更では、表示文言と実際の保持・再試行仕様を
   同時に更新する。実サービスでは音声が残っている間は再試行できるようになるため、「保存されています」
@@ -156,10 +158,11 @@ TASK-003で変更。正本は[architecture](./architecture.md)「データ所在
 promptの最終文面と委託先の確認は残っている。この設計採用によって§1–3の現行mock・localStorage・
 未実装の状態が変わったとは扱わない。
 
-### 生成の実行方式（2026-09-29採用、未実装）
+### 生成の実行方式（2026-09-29採用。backendはTASK-009で実装、Webは未接続）
 
 [TASK-003 Plan](implementation-plans/2026-09-29-task-003-generation-design.md)で採用した。
-実装済みの挙動ではない。経路と保持の正本は[privacy.md §5](./privacy.md)、構成は
+Railsの側は[TASK-009](implementation-plans/2026-10-24-task-009-audio-generation.md)で実装したが、実サービスでの確認は
+済んでおらず、Webは接続していないので、利用者が使える挙動ではない。経路と保持の正本は[privacy.md §5](./privacy.md)、構成は
 [architecture](./architecture.md)を参照する。
 
 - 文字起こしはAmazon Transcribe（東京）、生成はAmazon BedrockのClaude。**委託先をAWSに統一する。**
