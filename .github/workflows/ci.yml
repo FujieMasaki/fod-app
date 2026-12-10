@@ -162,7 +162,7 @@ jobs:
           persist-credentials: false
       - uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1
         with:
-          ruby-version: 3.4.10
+          ruby-version: 3.4.13
       - name: Install dependencies
         run: bundle install
       - name: Run RuboCop
