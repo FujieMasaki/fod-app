@@ -95,7 +95,7 @@
 | `frontend-reviewer`（新規） | `apps/web/`か`contracts/`を含む | `frontend/README.md`（同READMEが`security.md`を指す） | 仕様・責務・状態・異常系・test・契約（Web側） |
 | `backend-reviewer`（新規） | `apps/api/`か`contracts/`を含む | `backend/README.md`（同READMEが`security.md`を指す） | 仕様・責務・状態遷移・API契約・test（api側） |
 | `security-reviewer`（新規） | すべての差分 | 領域に応じた`security.md`、`docs/privacy.md` | 認証・認可、秘密情報、入力・出力、個人データの保存/送信/削除、外部送信、依存の追加、`.claude/`の権限・hook、PR本文の図に載せないもの |
-| `code-reviewer`（担当を絞る） | 上の2つに当たらないファイル（`docs/`・ルートの文書・`.claude/`・`scripts/`・`.github/`・設定）か、`contracts/README.md`を含む | 文書は`documentation.md`、設定・CI・scriptsは両方のREADME | 仕様・設計文書の整合、設定・CI・scriptsの正しさ |
+| `code-reviewer`（担当を絞る） | 上の2つに当たらないファイル（`docs/`・ルートの文書・`.claude/`・`scripts/`・`.github/`・設定）か、`contracts/README.md`を含む | 文書は`documentation.md`、設定・CI・scriptsは両方のREADME。`.claude/`のSkill・agent・hookと`scripts/`は加えて`frontend/README.md` §3の「人が見ていない間に動く自動化」の行。当たる入口はすべて読む | 仕様・設計文書の整合、設定・CI・scriptsの正しさ |
 
 1. 振り分けの正本は`pr-review-cycle`手順3に置く。差分のファイル一覧から起動するレビュアーを決め、並列に起動する。
    渡すものは全員に同じ（diff・目的・Plan）で、互いの結果は渡さない。図は`security-reviewer`に渡す
@@ -249,6 +249,11 @@
   出現が増えない問題をふさぐため）: 同じPRで足した項目では外さない、台帳で外した指摘も出現に数える、securityの項目は人間の判断の
   記録へのリンクを必須にする、securityの項目を指針へ移すときは人間が判断する。2回目のレビューで、レビュアーに渡す台帳を`origin/main`の版に固定した
   （積み重ねたサブのPRで、人間のレビューを経ていない項目が効くのを防ぐため）。項目に観点の欄を足し、securityの判断のリンク先をPlanの§5に限った。`security-reviewer`の見ることに、レビューの仕組み自体の変更を足した。
+  3回目のレビューで、`code-reviewer`が`.claude/`のSkill・agent・hookと`scripts/`の変更で`frontend/README.md` §3の
+  「人が見ていない間に動く自動化」の行も読むようにした（入口を分けたときに外れていたため）。あわせて、securityの判断のリンク先も
+  `origin/main`に入ったものに限る（レビュアーに`origin/main`から変わったファイルの一覧を渡す）、「その他」の項目でも`security.md`へ
+  移すなら人間が判断する、台帳への追加・変更を人間のレビュー用ガイドに挙げる、台帳を保存する前に`git fetch origin main`する、を足した。
+  3回目でサブエージェントの段の上限に達したため、人間の判断（2026-12-15）で1回だけ追加のレビューを回した。
   `pr-review-cycle`手順5は変えなかった（台帳と一致する指摘はレビュアーの段で外れ、手順5の分類の基準は変わらないため）。
   Planのファイル名を、Q1の判断に合わせて`security-reviewer-and-false-positives`から`review-specialists-and-false-positives`へ変えた。
 - 検証結果: `node scripts/check-markdown.mjs`（変更したmarkdown全件）と`node scripts/check-naming.mjs`が通った。

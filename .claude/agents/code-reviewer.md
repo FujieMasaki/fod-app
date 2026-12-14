@@ -21,6 +21,11 @@ scriptsの正しさと異常系の観点で読む。securityと個人データ�
   [`docs/code-review/documentation.md`](../../docs/code-review/documentation.md)
 - **設定・CI・scripts・`.claude/`のそれ以外**（`.claude/settings.json`・`scripts/`・`.github/`・リポジトリの設定ファイル）:
   [`frontend/README.md`](../../docs/code-review/frontend/README.md)と[`backend/README.md`](../../docs/code-review/backend/README.md)の両方
+- **人が見ていない間に動く自動化**（`.claude/`のSkill・agent・hook、`scripts/`）: 上のどちらに当たっても、
+  [`frontend/README.md`](../../docs/code-review/frontend/README.md) §3の「人が見ていない間に動く自動化」の行もあわせて読む
+  （`SKILL.md`も手順書として動く自動化であり、失敗時の後始末・並列実行との競合・hookとの食い違いを文書の観点だけでは拾えないため）
+
+1つの差分が複数の入口に当たるときは、当たるものをすべて読む。
 
 # 担当の外
 

@@ -155,8 +155,9 @@ Railsコードはrspec / rubocop / brakeman等）を実行し、pre-push hookで
 
 1. `git diff origin/<ベースブランチ>...HEAD` の出力を、セッションの一時ディレクトリ
    （scratchpadがあればそこ。リポジトリ内には置かない）のファイルに保存する。diffは`...`を使い、
-   分岐元からの変更だけを対象にする。あわせて`git show origin/main:docs/code-review/false-positives.md`の出力も
-   同じ一時ディレクトリに保存する（mainに台帳がなければ保存しない）。積み重ねたサブのPRでも、PRのbaseではなく`origin/main`の版にする
+   分岐元からの変更だけを対象にする。あわせて`git fetch origin main`の後に、`git show origin/main:docs/code-review/false-positives.md`の出力と
+   `git diff --name-only origin/main...HEAD`の出力も同じ一時ディレクトリに保存する（mainに台帳がなければどちらも保存しない。
+   一覧は、台帳の項目が指すPlanの判断の記録が、まだmainに入っていないかをレビュアーが確かめるため）。積み重ねたサブのPRでも、PRのbaseではなく`origin/main`の版にする
    （人間のレビューを経てmainに入った項目だけを効かせるため。[`subagent-reviewers.md`](../../../docs/code-review/subagent-reviewers.md) §4）。
 2. `git diff --name-only origin/<ベースブランチ>...HEAD`のファイル一覧で、起動するレビュアーを決める。
    該当する行が1つでもあれば、そのレビュアーを起動する。
@@ -174,7 +175,7 @@ Railsコードはrspec / rubocop / brakeman等）を実行し、pre-push hookで
    - 1で保存したdiffファイルのパス
    - PRの目的（PR本文の概要）
    - 関連するImplementation Planのパス（あれば）
-   - 1で保存した`origin/main`の台帳のファイルのパス（保存していれば）
+   - 1で保存した`origin/main`の台帳と、`origin/main`から変わったファイルの一覧のパス（保存していれば）
    - `security-reviewer`にだけ: PR本文に図があれば、そのMermaidブロックを1と同じ一時ディレクトリに保存したファイルのパス
      （公開される図に載せないものが入っていないか、diffと食い違っていないかを、独立した段でも確かめるため）
    セルフレビューで見つけた問題や判断、ほかのレビュアーの結果は渡さない。
@@ -296,7 +297,8 @@ Codexの指摘を修正したら、修正の大小にかかわらず、手順2�
 - 対応不要と判断した指摘が、リポジトリの規約・設計判断の読み違いによるもので別のPRでも出そうなら、
   [誤検知の台帳](../../../docs/code-review/false-positives.md)に記録する（securityの項目は人間が判断したものだけ。
   記録の条件と、指針へ移す条件・手順は台帳の§1・§3）。手順3でレビュアーが台帳で外した項目も、
-  その項目の「出現」にこのPRを書き足す。
+  その項目の「出現」にこのPRを書き足す。台帳へ項目を足した・変えたら、手順9のガイドの人間が判断する項目に、
+  その項目と対応不要とした理由を挙げる（mainに入ると以後のレビューで指摘を外す根拠になるため、人間が確かめてから効かせる）。
 - lintルール・型・testで機械的に検出できるようにする。
 - 実装規約（`docs/development/`）や設計文書に判断根拠を残す。
 
