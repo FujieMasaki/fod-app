@@ -92,7 +92,7 @@
 | 担当 | 役割 | 権限 |
 | --- | --- | --- |
 | Claude Code（メインのセッション） | Plan・実装・セルフレビュー・指摘の修正・PR作成 | `.claude/settings.json`の許可・拒否リストとhook（定期実行では`--permission-mode auto`。信頼境界は定期実行のPlan §13） |
-| `code-reviewer`サブエージェント | 差分を広く見る独立したレビュー | Read・Grep・Globだけ（使えない場合の代わりは`pr-review-cycle`手順3） |
+| 専門別のサブエージェント（`frontend-reviewer`・`backend-reviewer`・`code-reviewer`・`security-reviewer`） | 差分の領域に応じて振り分け、観点ごとに深く見る独立したレビュー（振り分けは`pr-review-cycle`手順3） | Read・Grep・Globだけ（使えない場合の代わりは`pr-review-cycle`手順3） |
 | Codex | 最終チェック | `scripts/codex-final-check.mjs`経由の読み取り専用sandbox |
 | 人間 | 仕様・設計の判断、タスクごとに1回のレビュー、マージ | — |
 
@@ -102,7 +102,14 @@
 - **サブエージェントのLGTMが出るまでCodexへ進まない**。広いレビューで拾える問題と、Codexの指摘への修正が
   生んだ問題を先に解消し、Codexとの往復を減らすため。
 - **サブエージェントとCodexに、他の段階の結果を渡さない**。前段の判断に引っ張られて独立性が失われるのを防ぐため。
-- **サブエージェントの定義はリポジトリに置く**（`.claude/agents/code-reviewer.md`）。別のセッション・環境でも
+- **サブエージェントを専門別に分け、差分の領域で振り分ける**（[専門別のレビュアーのPlan](implementation-plans/2026-12-14-review-specialists-and-false-positives.md)）。
+  1つのコンテキストで全観点を拾うと観点どうしが注意を分け合うため。関係のない領域のレビュアーは動かさず、
+  securityだけはどの差分でも動かす（`.claude/`の権限・hook、scripts、PR本文の図など、アプリの外にも論点があるため）。
+  共通の規則は[`subagent-reviewers.md`](code-review/subagent-reviewers.md)に1か所だけ置く。
+- **誤検知の台帳はサブエージェントだけが読む**（[`false-positives.md`](code-review/false-positives.md)）。PRをまたぐ過去の判断で、
+  同じPRの他段の結果ではないが、前段の判断で指摘が消える危険は同じなので、Codexには読ませず独立した確認を残す。
+  securityの項目は人間が判断したものだけにし、出現が3回に達した項目はレビュー指針へ移す。
+- **サブエージェントの定義はリポジトリに置く**（`.claude/agents/`）。別のセッション・環境でも
   同じレビュアーで回せるようにするため。個人環境（`~/.claude/agents/`）のレビュアーは、このworkflowに組み込まない。
 - **Codexは読み取り専用で、許可するのは専用scriptだけにする**。最終チェックがファイルを変更しないことを
   保証するため。permissionは前方一致で判定されるので、`codex exec -s read-only *`を許すとsandboxを外す

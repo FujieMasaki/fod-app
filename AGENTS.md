@@ -62,7 +62,7 @@ Planには何をするかだけでなく、なぜその方法を選ぶか、対�
 ## Pull Requests
 
 - ユーザーからPR作成を依頼されたら、作成前に「この内容でPRを作成してもいいですか？」と再確認して止まらず、必要なpushとPR作成まで進める。確認を依頼する場合は、作成後にPRのURLを示して行う。
-- 「PR作成して」のように依頼されたら、`pr-review-cycle` skill（`.claude/skills/pr-review-cycle/SKILL.md`）の手順に従い、PR作成後もセルフレビュー → サブエージェント（`code-reviewer`）→ Codexの最終チェックをLGTMが出るまで自動で回し、再発防止の仕組み化と人間のレビュー用ガイドの作成まで行う。
+- 「PR作成して」のように依頼されたら、`pr-review-cycle` skill（`.claude/skills/pr-review-cycle/SKILL.md`）の手順に従い、PR作成後もセルフレビュー → 専門別のサブエージェント（差分に応じて`frontend-reviewer`・`backend-reviewer`・`code-reviewer`、常に`security-reviewer`）→ Codexの最終チェックをLGTMが出るまで自動で回し、再発防止の仕組み化と人間のレビュー用ガイドの作成まで行う。
 - PRは[`docs/development/pull-requests.md`](docs/development/pull-requests.md)に従い、レビュー対象のファイルが1つあたり20個までになるよう分ける（lockfile・生成物は数えない）。分けるときは統合ブランチと`main`へのメインのPRを作り、サブのPRを統合ブランチへ向けて作る。人間のレビューはタスク（依頼）ごとに、すべてのサブのPRが機械のレビューでLGTMになってから、統合ブランチへマージする前に1回行う。
 - PRのタイトルと本文は日本語で書く。コード上の識別子や技術用語は必要に応じてそのまま使う。
 - PR本文は `.github/pull_request_template.md` に従い、「概要」「取り組んだ理由」「取り組んだこと」「確認すること」をこの順で記載する。バグ対応では「取り組んだ理由」と「取り組んだこと」の間に「原因」を追加し、確認できた原因を具体的に説明する。原因が未確定なら、その旨と確認済みの事実を明記する。秘匿する監査の候補を扱うPR（差分にslugが`audit-fix`のタスクかPlanがある）は、原因の書き方を[`docs/code-review/audit.md`](docs/code-review/audit.md) §4に従う。
