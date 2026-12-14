@@ -163,7 +163,7 @@ Railsコードはrspec / rubocop / brakeman等）を実行し、pre-push hookで
    | --- | --- |
    | [`frontend-reviewer`](../../agents/frontend-reviewer.md) | `apps/web/`か`contracts/`を含む |
    | [`backend-reviewer`](../../agents/backend-reviewer.md) | `apps/api/`か`contracts/`を含む |
-   | [`code-reviewer`](../../agents/code-reviewer.md) | `apps/web/`・`apps/api/`・`contracts/`のどれにも当たらないファイル（文書・`.claude/`・`scripts/`・`.github/`・設定等）を含む |
+   | [`code-reviewer`](../../agents/code-reviewer.md) | `apps/web/`・`apps/api/`・`contracts/`のどれにも当たらないファイル（文書・`.claude/`・`scripts/`・`.github/`・設定等）か、`contracts/README.md`を含む（同READMEは[`documentation.md`](../../../docs/code-review/documentation.md)が対象にするルートの文書のため） |
    | [`security-reviewer`](../../agents/security-reviewer.md) | すべての差分 |
 
    レビュアーに共通する規則（受け取るもの・台帳との照らし合わせ・報告）は

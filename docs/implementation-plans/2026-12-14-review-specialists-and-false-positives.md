@@ -95,7 +95,7 @@
 | `frontend-reviewer`（新規） | `apps/web/`か`contracts/`を含む | `frontend/README.md`（同READMEが`security.md`を指す） | 仕様・責務・状態・異常系・test・契約（Web側） |
 | `backend-reviewer`（新規） | `apps/api/`か`contracts/`を含む | `backend/README.md`（同READMEが`security.md`を指す） | 仕様・責務・状態遷移・API契約・test（api側） |
 | `security-reviewer`（新規） | すべての差分 | 領域に応じた`security.md`、`docs/privacy.md` | 認証・認可、秘密情報、入力・出力、個人データの保存/送信/削除、外部送信、依存の追加、`.claude/`の権限・hook、PR本文の図に載せないもの |
-| `code-reviewer`（担当を絞る） | 上の2つに当たらないファイル（`docs/`・ルートの文書・`.claude/`・`scripts/`・`.github/`・設定）を含む | 文書は`documentation.md`、設定・CI・scriptsは両方のREADME | 仕様・設計文書の整合、設定・CI・scriptsの正しさ |
+| `code-reviewer`（担当を絞る） | 上の2つに当たらないファイル（`docs/`・ルートの文書・`.claude/`・`scripts/`・`.github/`・設定）か、`contracts/README.md`を含む | 文書は`documentation.md`、設定・CI・scriptsは両方のREADME | 仕様・設計文書の整合、設定・CI・scriptsの正しさ |
 
 1. 振り分けの正本は`pr-review-cycle`手順3に置く。差分のファイル一覧から起動するレビュアーを決め、並列に起動する。
    渡すものは全員に同じ（diff・目的・Plan）で、互いの結果は渡さない。図は`security-reviewer`に渡す
