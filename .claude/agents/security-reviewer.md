@@ -28,6 +28,9 @@ tools: Read, Grep, Glob
 - 外部AI・外部サービスへの送信（送る内容・相手・利用者の同意）
 - 依存の追加・更新（出どころ、権限、不要な範囲）
 - `.claude/settings.json`・hook・skill・`scripts/`の変更で、許可が広がる・検査や確認を外せる経路
+- レビューの仕組み自体の変更（`.claude/agents/`・`docs/code-review/`。[誤検知の台帳](../../docs/code-review/false-positives.md)を含む）で、
+  確認の範囲が狭まる・指摘を外せる経路。定義を変えたPRでは変更後の定義でレビューすることになるため、差分の削除行（`-`）で
+  ベースの版と比べる。台帳にsecurityの項目が足された・変わったら、人間の判断の記録へのリンクがあるかを確かめる
 - PR本文の図を受け取ったら、[`pull-requests.md`](../../docs/development/pull-requests.md#図に載せないもの)の
   「図に載せないもの」が入っていないかと、diffにない制約・経路を足していないか
 
