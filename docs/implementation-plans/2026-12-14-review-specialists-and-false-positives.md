@@ -255,7 +255,8 @@
 
 ## 16. Completion Record
 
-- 状態: 2026-12-14 実装済み。2026-12-15時点でPRのレビュー中（経緯は下の実装差異）。§14 Manualの確認は未実施
+- 状態: 2026-12-15 機械のレビューでLGTM（サブエージェントの段は上限を2度越え、人間の判断で追加の回を回した。最後はサブエージェントの
+  再レビューを省き、Codexの最終チェック2回目のLGTMで締めた。どちらも人間の判断）。人間のレビュー待ち
 - 実装差異: PR #162のサブエージェントのレビューで、§7.2の3・4に次を足した（台帳を通ってsecurityの指摘が消える経路と、
   出現が増えない問題をふさぐため）: 同じPRで足した項目では外さない、台帳で外した指摘も出現に数える、securityの項目は人間の判断の
   記録へのリンクを必須にする、securityの項目を指針へ移すときは人間が判断する。2回目のレビューで、レビュアーに渡す台帳を`origin/main`の版に固定した
@@ -278,6 +279,8 @@
   レビュアーの段で外れるため）。
   Planのファイル名を、Q1の判断に合わせて`security-reviewer-and-false-positives`から`review-specialists-and-false-positives`へ変えた。
 - 検証結果: `node scripts/check-markdown.mjs`（変更したmarkdown全件）と`node scripts/check-naming.mjs`が通った。
-  変更したmarkdownの相対リンクがすべて存在するファイルを指すことを確かめた。worktreeに依存を入れていないため、
-  `pnpm check`はPRのCIで確かめる。§14 Manualの確認は、このPRのレビュー（`pr-review-cycle`）で行う。
+  変更したmarkdownの相対リンクがすべて存在するファイルを指すことを確かめた。`pnpm check`がworktreeで通り、PRのCIも通った。
+  §14 Manualのうち、振り分けと並列起動はこのPRのレビューで通した（文書・`.claude/`だけの差分で`code-reviewer`と`security-reviewer`
+  だけが起動し、定義を変えたPRなので代わりのagentに定義を読ませた）。`frontend-reviewer`・`backend-reviewer`の起動と、仮の台帳での
+  照らし合わせは未実施（§5の既知の未検証。最初に台帳へ項目を記録するPRで確かめる）。Codexの最終チェックは2回ともLGTM。
 - 関連: —
