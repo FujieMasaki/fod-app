@@ -47,11 +47,21 @@ class TranscriptionGateway
   # すべての状態のjobを、名前と作成時刻で返す（記録の無いjobの照合に使う。GenerationOrphanSweep）。
   # 状態を指定しない一覧は、すべての状態のjobを返す
   def list_jobs
-    @client.list_transcription_jobs.each_page.flat_map do |page|
+    @client.list_transcription_jobs(max_results: 100).each_page.flat_map do |page|
       page.transcription_job_summaries.map { Job.new(name: it.transcription_job_name, created_at: it.creation_time) }
     end
   rescue *GenerationProviders::AWS_ERRORS => e
     GenerationProviders::Error.raise_from(e)
+  end
+
+  # jobが音声を読むbucket。jobが無ければnil（記録の無いjobが、この環境のものかを見分ける。開発と本番が同じアプリ用
+  # アカウントを使い得るため。GenerationOrphanSweep）
+  def media_bucket(job_name)
+    job = lookup(job_name)
+    return job.media&.media_file_uri.to_s[%r{\As3://([^/]+)/}, 1] unless job.is_a?(Symbol)
+
+    missing_unless_listed(job_name) if job == :refused
+    nil
   end
 
   # 書き出された結果（JSON）から全文を取り出す。形が違えばnil。

@@ -20,21 +20,25 @@ RSpec.describe GenerationOrphanSweep do
 
   def remains(id) = [storage.keys.grep(/#{id}/), transcriber.jobs.keys.grep(/#{id}/)]
 
-  before { allow(Rails.logger).to receive_messages(warn: nil, error: nil) }
+  before do
+    allow(Rails.logger).to receive_messages(warn: nil, error: nil, info: nil)
+    # testの設定はアカウントIDを空にしている。偽物のproviderで、設定のそろった環境として動かす
+    allow(GenerationSettings).to receive(:verify_ready!)
+  end
 
   it "記録がある処理の資源は、どの状態でも消さない" do
     owned = Generation::STATES.map do |state|
       create(:generation, :transcribed, user:, state:).tap { seed_resources(it) }
     end
 
-    expect(described_class.sweep(now: later)).to have_attributes(reclaimed: 0, waiting: 0, failed: 0)
+    expect(described_class.sweep(now: later)).to have_attributes(reclaimed: 0, waiting: 0, deferred: 0)
     owned.each { expect(remains(it.id).map(&:size)).to eq([2, 1]) }
   end
 
   it "記録が無く猶予より古い処理の音声・全文・jobを消し、消したことをwarnのログに残す" do
     id = orphan
 
-    expect(described_class.sweep(now: later)).to have_attributes(reclaimed: 1, waiting: 0, failed: 0)
+    expect(described_class.sweep(now: later)).to have_attributes(reclaimed: 1, waiting: 0, deferred: 0)
     expect(remains(id)).to eq([[], []])
     expect(Rails.logger).to have_received(:warn).with("generation orphan reclaimed: generation_id=#{id} jobs=1")
   end
@@ -79,8 +83,35 @@ RSpec.describe GenerationOrphanSweep do
     expect(ids.map { remains(it).flatten.empty? }).to contain_exactly(true, false)
     expect(Rails.logger).to have_received(:error).with(/\Ageneration orphan sweep failed: .* error=GenerationProviders::Error\z/)
 
-    expect(described_class.sweep(now: later)).to have_attributes(reclaimed: 1, failed: 0)
+    expect(described_class.sweep(now: later)).to have_attributes(reclaimed: 1, deferred: 0)
     expect(ids.map { remains(it) }).to all(eq([[], []]))
+  end
+
+  it "設定がそろっていない環境では、列挙もせずに何もしない（失敗したJobを積み上げない）" do
+    id = orphan
+    allow(GenerationSettings).to receive(:verify_ready!).and_raise(GenerationSettings::NotConfigured)
+    storage.fail_next(:entries_under)
+
+    expect(described_class.sweep(now: later)).to have_attributes(reclaimed: 0, waiting: 0, deferred: 0)
+    expect(remains(id).map(&:size)).to eq([2, 1])
+  end
+
+  it "音声を別の環境のbucketから読むjobには触れない（開発と本番が同じアカウントを使い得る）" do
+    foreign = SecureRandom.uuid
+    transcriber.jobs["#{foreign}-1"] = { status: :completed, created_at: Time.current, bucket: "another-env-bucket" }
+    mixed = orphan
+    transcriber.jobs["#{mixed}-2"] = { status: :in_progress, created_at: Time.current, bucket: "another-env-bucket" }
+
+    expect(described_class.sweep(now: later)).to have_attributes(reclaimed: 1, waiting: 0)
+    expect(transcriber.jobs.keys).to contain_exactly("#{foreign}-1", "#{mixed}-2")
+    expect(storage.keys.grep(/#{mixed}/)).to eq([])
+  end
+
+  it "記録の無い処理IDを猶予の間で見送った数を返す（退会の完了の判定に使う）" do
+    orphan
+    create(:generation, user:, state: "uploading").tap { seed_resources(it) }
+
+    expect(described_class.sweep).to have_attributes(reclaimed: 0, deferred: 1)
   end
 
   it "列挙が失敗したら何も消さずに失敗する" do
@@ -93,12 +124,13 @@ RSpec.describe GenerationOrphanSweep do
 
   it "命名規則に合わないkey・job名には触れない" do
     storage.objects["audio/not-a-generation/1"] = { body: "audio", modified_at: Time.current }
+    storage.objects["audio/#{SecureRandom.uuid.upcase}/1"] = { body: "audio", modified_at: Time.current }
     storage.objects["other/#{SecureRandom.uuid}/1"] = { body: "x", modified_at: Time.current }
     transcriber.jobs["someone-elses-job"] = { status: :completed, created_at: Time.current }
 
     described_class.sweep(now: later)
 
-    expect(storage.keys.size).to eq(2)
+    expect(storage.keys.size).to eq(3)
     expect(transcriber.jobs.keys).to eq(["someone-elses-job"])
   end
 

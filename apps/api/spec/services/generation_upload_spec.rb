@@ -261,7 +261,10 @@ RSpec.describe GenerationUpload do
   end
 
   describe "置いた後の自分の片付けで音声を消せなかった（TASK-009 orphan sweep Plan §7-4）" do
-    before { allow(Rails.logger).to receive(:warn) }
+    before do
+      allow(Rails.logger).to receive(:warn)
+      allow(GenerationSettings).to receive(:verify_ready!) # 偽物のproviderで、設定のそろった環境として照合を動かす
+    end
 
     it "経路(A): 記録が消えた後に置かれた音声を消せなくても、記録の無い外部資源の照合が消す" do
       storage.before_next(:put) do

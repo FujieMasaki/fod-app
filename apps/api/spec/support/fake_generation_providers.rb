@@ -107,6 +107,13 @@ module FakeGenerationProviders
       @jobs.delete(job_name)
     end
 
+    # 既定はこの環境のbucket（jobに:bucketを持たせると、別の環境のjobにできる）
+    def media_bucket(job_name)
+      call!(:media_bucket)
+      job = @jobs[job_name]
+      job && (job[:bucket] || GenerationSettings.bucket)
+    end
+
     def list_jobs
       call!(:list_jobs)
       @jobs.map { |name, job| TranscriptionGateway::Job.new(name:, created_at: job[:created_at] || Time.current) }
