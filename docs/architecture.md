@@ -433,12 +433,12 @@ DELETE /api/v1/generations/:処理ID/transcript（client が全文を保存し�
   `transcripts/`とTranscribeのjobを列挙し、記録の無い処理IDの資源を消す。記録は外部資源より先に作られ、記録を消した処理IDで
   作り直されないので、「記録が無い」は変わらない。それでも、30分の猶予より新しい資源がある処理IDと非終端のjobがある処理IDは
   その回は扱わず、消す直前にも記録を確かめる。状態を持たず冪等なので、途中で落ちても次の回で続きを行う。lifecycleは保険のまま。
-  **前提として、bucketは環境ごとに分ける**（照合は自分のbucketの、記録の無い処理IDのobjectを消すので、2つの環境が
-  1つのbucketを使うと互いのobjectを消す）。Transcribeのjobはアカウント全体にあり、開発と本番が同じアプリ用アカウントを
+  **前提として、照合を動かすDBごとにbucketを分ける**（照合は自分のbucketの、自分のDBに記録の無いobjectを消すので、2つの
+  DB（本番と開発、開発の複数のDB）が1つのbucketを使うと互いのobjectを消す）。Transcribeのjobはアカウント全体にあり、開発と本番が同じアプリ用アカウントを
   使い得るので、音声をこの環境のbucketから読むjobだけを扱う。設定がそろっていない環境では何もしない。
 - **後片付けの滞留は`retry_expires_at`（受理 + 24時間。書き換えられない）で検知する**。どの経路の記録も受理から24時間までに
   後片付けへ回るので、それから1時間を過ぎて残る記録は、経路によらず後片付けが滞っている。10分ごとに状態ごとの件数を
-  決まった形のerrorログに出す（`GenerationCleanupOverdue`。処理IDは出さない）。ログから人へ知らせる仕組みは公開前の監視で作る。
+  決まった形のerrorログに出す（`GenerationCleanupOverdue`。処理IDは出さない）。
   早い契機（取り消し・ACK・完全削除・退会）の滞留も、気づけるのは受理から最大25時間後になる。試行回数とbackoffは持たない
   （2026-12-15に決定）。ログから人へ知らせることは[TASK-015](tasks/TASK-015-privacy-security-verification.md)の完了条件にした。
   経緯と退会の完了条件は[TASK-009 orphan sweep Plan](implementation-plans/2026-12-15-task-009-orphan-sweep.md)。
