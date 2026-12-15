@@ -61,7 +61,11 @@ RSpec.describe GenerationOrphanSweep do
 
   it "列挙の後・削除の前に記録が現れたら（消す直前の確認）、消さない" do
     id = orphan
-    transcriber.before_next(:list_jobs) { create(:generation, :transcribed, id:, user:, state: "failed") }
+    # 記録の無い処理IDを絞り込んだ後、消す直前の確認の前に記録が現れる
+    allow(Generation).to receive(:exists?).and_wrap_original do |original, **conditions|
+      create(:generation, :transcribed, id:, user:, state: "failed") unless Generation.where(id:).any?
+      original.call(**conditions)
+    end
 
     expect(described_class.sweep(now: later)).to have_attributes(reclaimed: 0)
     expect(remains(id).map(&:size)).to eq([2, 1])
