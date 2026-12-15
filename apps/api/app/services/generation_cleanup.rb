@@ -121,10 +121,19 @@ module GenerationCleanup
     [derived]
   end
 
-  # これまでの文字起こしの試行のjobすべて（再試行で番号が進んでも、古いjobを取り残さない）と、記録が持つjob名
+  # これまでの文字起こしの試行のjobすべて（再試行で番号が進んでも、古いjobを取り残さない）と、記録が持つjob名。
+  # 記録のjob名は、この処理IDを含むものだけを足す（keyと同じく、記録の値が壊れていても別の処理のjobを消さない）
   def job_names(generation)
     derived = (1..generation.transcription_attempt).map { GenerationNaming.job_name(generation.id, it) }
-    [*derived, generation.transcription_job_name].compact.uniq
+    [*derived, owned_job_name(generation)].compact.uniq
+  end
+
+  def owned_job_name(generation)
+    name = generation.transcription_job_name
+    return name if name.nil? || name.include?(generation.id)
+
+    Rails.logger.warn("generation cleanup skipped a foreign job: generation_id=#{generation.id}")
+    nil
   end
 
   def defer(generation, token, until_time, result)
@@ -137,6 +146,6 @@ module GenerationCleanup
     result
   end
   private_class_method :start_canceled, :resume_canceled, :clean_all, :clean_succeeded, :finish, :hand_over,
-                       :transcription_running?, :delete_audio, :delete_transcript, :prefixes, :job_names, :retry_later,
-                       :defer, :release
+                       :transcription_running?, :delete_audio, :delete_transcript, :prefixes, :job_names,
+                       :owned_job_name, :retry_later, :defer, :release
 end
