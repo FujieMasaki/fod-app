@@ -79,7 +79,8 @@
    （`TranscriptionGateway#list_jobs`）。名前から処理IDを取り出し、命名規則（小文字のUUID）に合わないものは無視する。
 2. `generations`に記録が無い処理IDを候補にする。
 3. 処理IDごとに、資源のうち一番新しい時刻（S3の`LastModified`、jobの作成時刻）を取る。**一番新しい資源が猶予（30分）より
-   新しい処理IDは、その回は扱わず、見送った数（`deferred`）に数える。**
+   新しい処理IDは、その回は扱わず、見送った数（`deferred`）に数える。** 見送った数には、この環境の資源（objectか、
+   音声をこの環境のbucketから読むjob）がある処理IDだけを数える（別の環境の新しいjobで、退会の完了の判定を止めない）。
 4. 候補ごとに、**消す直前に記録が無いことをもう一度確かめる**。jobは、音声をこの環境のbucketから読むもの
    （`TranscriptionGateway#media_bucket`）だけを扱う（Transcribeのjobはアカウント全体にあり、開発と本番が同じアプリ用
    アカウントを使い得るため。別の環境のDBにはそのjobの記録があるかもしれない）。扱うjobに非終端のものがあればその回は
@@ -241,6 +242,8 @@ Solid Queueの定期実行（10分ごと）
 8a. 設定がそろっていない環境では、列挙もせずに何もしない。
 8b. 音声を別の環境のbucketから読むjobには触れない（そのjobが非終端でも、この環境の資源の削除を止めない）。
 8c. 記録の無い処理IDを猶予の間で見送った数を返す。
+8d. 見送った数に、別の環境の新しいjobだけの処理IDは数えない。
+8e. 失敗で終わるときは、最初に失敗した処理IDの例外の場所を残す。
 9. 経路(B)の再現: 実行権を確かめた後、jobを始める前に後片付けが記録を消し、その後にjobが作られて全文が書かれる → 照合が消す。
 
 滞留の検知（`generation_cleanup_overdue_spec.rb`）:
@@ -275,6 +278,6 @@ Solid Queueの定期実行（10分ごと）
 - 実装差異: §14の経路(A)の再現は、upload側の割り込みを使うため`generation_upload_spec.rb`に置いた。サブエージェントの
   レビューを受け、別の環境のjobを扱わないこと（§7-1の4・§13）、設定がそろっていない環境で何もしないこと（§7-1の0）、
   見送った数を返すこと（§7-3）、監視をTASK-015の完了条件にすること（§5）を足した。
-- 検証結果: `bundle exec rspec`（720 examples, 0 failures）、`bundle exec rubocop`（no offenses）。§14 Automatedの1〜15を含む。
+- 検証結果: `bundle exec rspec`（727 examples, 0 failures）、`bundle exec rubocop`（no offenses）。§14 Automatedの1〜15を含む。
   §14 ManualはAWSの資源が未構築のため未実施。
 - 関連: PR #104（指摘の元、定期実行の分離）、[TASK-013](../tasks/TASK-013-backend-data-deletion.md)
