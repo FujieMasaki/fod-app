@@ -50,7 +50,8 @@
 対象外:
 
 - 後片付けの試行回数の管理とbackoff（人間の判断で入れない。2026-12-15）。
-- ログから人へ通知する仕組み（CloudWatchのmetric filter・alarm・通知先）。公開前の監視（architecture「公開前に整える」）で作る。
+- ログから人へ通知する仕組み（CloudWatchのmetric filter・alarm・通知先）。[TASK-015](../tasks/TASK-015-privacy-security-verification.md)の
+  完了条件にした（公開の前に作り、通知が届くことを確かめる）。
 - 退会の完了の表示と、照合が完了した時刻を残す仕組み。TASK-013で作る（本Planは条件だけを決める）。
 - 古い処理の書き込みそのものを止めること（S3・Transcribeに手段が無い。§12）。
 
@@ -64,20 +65,26 @@
 
 - `docs/architecture.md`「実装（TASK-009）」: 定期実行の分け方、照合、滞留の検知。
 - `docs/tasks/TASK-013-backend-data-deletion.md`: 退会の完了条件。
+- `docs/tasks/TASK-015-privacy-security-verification.md`: 滞留と残存を人へ知らせる仕組みと、bucketを環境ごとに分けていることの確認。
+- `docs/development/backend.md`: 開発で実サービスへ送るときは、bucketを本番と分ける。
 - `docs/implementation-plans/2026-10-24-task-009-audio-generation.md`: 本Planへのリンク。
 
 ## 7. Proposed Approach
 
 ### 7-1. 照合（`GenerationOrphanSweep`。10分ごと）
 
-1. S3の`audio/`と`transcripts/`の下を列挙し（`AudioStore#entries_under`）、Transcribeのjobを列挙する
-   （`TranscriptionGateway#list_jobs`）。名前から処理IDを取り出し、命名規則に合わないものは無視する。
-2. 処理IDごとに、資源のうち一番新しい時刻（S3の`LastModified`、jobの作成時刻）を取る。**一番新しい資源が猶予（30分）より
-   新しい処理IDは、その回は扱わない。**
-3. 残った処理IDのうち、`generations`に記録が無いものを候補にする。
-4. 候補ごとに、**消す直前に記録が無いことをもう一度確かめ**、そのIDのjobに非終端のものがあればその回は扱わない
-   （終端になってから消す。非終端のjobは消せず、終わった後に全文を書くため）。
-5. 音声のprefix → 全文のprefix → jobの順に消す。消した処理IDと資源の種類をwarnのログに残す（記録が無いのに資源が残っていた、
+0. 設定がそろっていない環境（まだ外部へ何も送れない）では何もしない（`GenerationSettings.verify_ready!`。失敗したJobを
+   10分ごとに積み上げないため）。
+1. この環境のbucketの`audio/`と`transcripts/`の下を列挙し（`AudioStore#entries_under`）、Transcribeのjobを列挙する
+   （`TranscriptionGateway#list_jobs`）。名前から処理IDを取り出し、命名規則（小文字のUUID）に合わないものは無視する。
+2. `generations`に記録が無い処理IDを候補にする。
+3. 処理IDごとに、資源のうち一番新しい時刻（S3の`LastModified`、jobの作成時刻）を取る。**一番新しい資源が猶予（30分）より
+   新しい処理IDは、その回は扱わず、見送った数（`deferred`）に数える。**
+4. 候補ごとに、**消す直前に記録が無いことをもう一度確かめる**。jobは、音声をこの環境のbucketから読むもの
+   （`TranscriptionGateway#media_bucket`）だけを扱う（Transcribeのjobはアカウント全体にあり、開発と本番が同じアプリ用
+   アカウントを使い得るため。別の環境のDBにはそのjobの記録があるかもしれない）。扱うjobに非終端のものがあればその回は
+   扱わない（終端になってから消す。非終端のjobは消せず、終わった後に全文を書くため）。
+5. 音声のprefix → 全文のprefix → jobの順に消す。処理IDと消したjobの数をwarnのログに残す（記録が無いのに資源が残っていた、
    つまり古い処理の書き込みか後片付けの取りこぼしが起きた印）。
 6. 処理ID 1件の失敗は捕まえて処理IDと例外のclassをerrorのログに残し、ほかの処理IDを回し終えてから`Incomplete`でJobを失敗させる。
 
@@ -131,7 +138,10 @@
   書き込みは止められない）。作り直されるのは外部資源だけで、記録・Dotは作り直されない（条件付き更新・利用者の行のlockと
   世代番号）。その資源は処理IDだけの名前で利用者と結び付かず、次の照合が「現れてから10分の間隔 + 30分の猶予」のうちに消す。
   lifecycleは、照合も止まっていたときの保険として残す。この残るリスクは、TASK-013で利用者への説明と合わせて扱う。
-- 照合が完了した時刻を残す仕組み（3を判定するため）はTASK-013で作る。照合は結果（消した件数・待った件数・失敗した件数）を返す。
+- 照合が完了した時刻を残す仕組み（3を判定するため）はTASK-013で作る。照合は結果（消した件数・非終端のjobを待った件数・
+  猶予の間で見送った件数）を返し、1件でも消せなければ例外で終わる。3は「例外なく終わり、待ちと見送りが0」で判定する。
+- 完了の時点の保証は「(2)より前に書かれ、(3)の照合が見た資源は消えている」まで。実行権の期限を過ぎて書かれた資源は、
+  完了の前後を問わず、完了の時点で残り得る（(3)の照合の後に書かれた場合）。
 
 ### 7-4. `discard`が音声を消せなかったとき
 
@@ -168,7 +178,7 @@ Solid Queueの定期実行（10分ごと）
 | `apps/api/app/services/generation_orphan_sweep.rb` | 新規 | 照合と回収 |
 | `apps/api/app/services/generation_cleanup_overdue.rb` | 新規 | 滞留の検知 |
 | `apps/api/app/services/audio_store.rb` | 変更 | 種類ごとのprefixの下の列挙（keyと更新時刻） |
-| `apps/api/app/services/transcription_gateway.rb` | 変更 | jobの列挙（名前・状態・作成時刻） |
+| `apps/api/app/services/transcription_gateway.rb` | 変更 | jobの列挙（名前・作成時刻）と、音声を読むbucket |
 | `apps/api/app/services/generation_upload_completion.rb` | 変更 | §7-4 |
 | `apps/api/app/jobs/generation_maintenance_job.rb` | 変更 | 作業を2つ足す |
 | `apps/api/config/recurring.yml` | 変更 | 10分ごとの定期実行 |
@@ -183,11 +193,14 @@ Solid Queueの定期実行（10分ごと）
 | `docs/implementation-plans/2026-10-24-task-009-audio-generation.md` | 変更 | 本Planへのリンク |
 | `docs/architecture.md` | 変更 | 実装（TASK-009） |
 | `docs/tasks/TASK-013-backend-data-deletion.md` | 変更 | 退会の完了条件 |
+| `docs/tasks/TASK-015-privacy-security-verification.md` | 変更 | 監視とbucketの分離の確認 |
+| `docs/development/backend.md` | 変更 | 開発のbucket |
 
 ## 11. Libraries / APIs
 
 - S3 `ListObjectsV2`（`audio/`・`transcripts/`の下。keyと`LastModified`）。既存の`delete_prefix`も使う。
-- Transcribe `ListTranscriptionJobs`（状態を指定しないと全状態を返す。名前・状態・作成時刻）、`DeleteTranscriptionJob`。
+- Transcribe `ListTranscriptionJobs`（状態を指定しないと全状態を返す。1ページ100件。名前と作成時刻を使う）、
+  `GetTranscriptionJob`（音声を読むbucketと状態）、`DeleteTranscriptionJob`。
 - IAM: アプリのroleに`s3:ListBucket`（bucketの`audio/*`・`transcripts/*`のprefixに限る）と
   `transcribe:ListTranscriptionJobs`が要る。どちらも後片付け（prefixでの削除・jobの照会）で既に要る権限で、増えない。
 
@@ -204,8 +217,9 @@ Solid Queueの定期実行（10分ごと）
 
 - 列挙の費用と時間: bucketには処理中のものしか残らない前提で、MVPの規模では小さい。照合1回の時間が延びてきたら、列挙を
   分けるか間隔を見直す。
-- 同じAWSアカウントの別のTranscribeのjob: アカウントはアプリ専用（メンバーアカウント）。名前が命名規則（`<UUID>-<数字>`）に
-  合わないものは扱わない。
+- 同じAWSアカウントの別の環境: 開発で実サービスへ送るときも、本番と同じアプリ用アカウントに入る（backend実装規約）。
+  S3は環境ごとにbucketを分けることを前提にし（architecture・backend実装規約に書き、TASK-015で確かめる）、Transcribeのjobは
+  音声をこの環境のbucketから読むものだけを扱う。名前が命名規則（`<UUID>-<数字>`）に合わないjobも扱わない。
 - 照合と後片付けが同じ処理IDに並ぶ: 照合は記録がある処理IDに触れないので、後片付けと競合しない。
 - 前提（record-first・処理IDを作り直さない）を崩す変更: §7-1の猶予と直前の確認が守るが、その変更のPlanで照合の前提を見直す。
 
@@ -222,7 +236,10 @@ Solid Queueの定期実行（10分ごと）
 5. 列挙の後・削除の前に記録が現れたら（直前の確認）、消さない。
 6. 1件の削除が失敗しても、ほかの処理IDを消し、最後にJobを失敗させる。次の回で残りを消す（冪等）。
 7. 列挙が失敗したら何も消さずに失敗する。
-8. 命名規則に合わないkey・job名には触れない。
+8. 命名規則に合わないkey・job名（大文字のUUIDを含む）には触れない。
+8a. 設定がそろっていない環境では、列挙もせずに何もしない。
+8b. 音声を別の環境のbucketから読むjobには触れない（そのjobが非終端でも、この環境の資源の削除を止めない）。
+8c. 記録の無い処理IDを猶予の間で見送った数を返す。
 9. 経路(B)の再現: 実行権を確かめた後、jobを始める前に後片付けが記録を消し、その後にjobが作られて全文が書かれる → 照合が消す。
 
 滞留の検知（`generation_cleanup_overdue_spec.rb`）:
@@ -254,7 +271,9 @@ Solid Queueの定期実行（10分ごと）
 ## 16. Completion Record
 
 - 状態: 実施中（2026-12-15）。コードとtestを終え、レビュー待ち。AWSでの確認（§14 Manual）はTASK-015。
-- 実装差異: §14の経路(A)の再現は、upload側の割り込みを使うため`generation_upload_spec.rb`に置いた。
+- 実装差異: §14の経路(A)の再現は、upload側の割り込みを使うため`generation_upload_spec.rb`に置いた。サブエージェントの
+  レビューを受け、別の環境のjobを扱わないこと（§7-1の4・§13）、設定がそろっていない環境で何もしないこと（§7-1の0）、
+  見送った数を返すこと（§7-3）、監視をTASK-015の完了条件にすること（§5）を足した。
 - 検証結果: `bundle exec rspec`（720 examples, 0 failures）、`bundle exec rubocop`（no offenses）。§14 Automatedの1〜15を含む。
   §14 ManualはAWSの資源が未構築のため未実施。
 - 関連: PR #104（指摘の元、定期実行の分離）、[TASK-013](../tasks/TASK-013-backend-data-deletion.md)
