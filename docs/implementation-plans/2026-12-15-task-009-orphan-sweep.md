@@ -278,6 +278,6 @@ Solid Queueの定期実行（10分ごと）
 - 実装差異: §14の経路(A)の再現は、upload側の割り込みを使うため`generation_upload_spec.rb`に置いた。サブエージェントの
   レビューを受け、別の環境のjobを扱わないこと（§7-1の4・§13）、設定がそろっていない環境で何もしないこと（§7-1の0）、
   見送った数を返すこと（§7-3）、監視をTASK-015の完了条件にすること（§5）を足した。
-- 検証結果: `bundle exec rspec`（727 examples, 0 failures）、`bundle exec rubocop`（no offenses）。§14 Automatedの1〜15を含む。
+- 検証結果: `bundle exec rspec`（728 examples, 0 failures）、`bundle exec rubocop`（no offenses）。§14 Automatedの1〜15を含む。
   §14 ManualはAWSの資源が未構築のため未実施。
 - 関連: PR #104（指摘の元、定期実行の分離）、[TASK-013](../tasks/TASK-013-backend-data-deletion.md)
