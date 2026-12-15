@@ -387,6 +387,8 @@ Web: DELETE /generations/{id}/transcript → transcript_withheld_at → cleanup
   - **実装の作法**: レビューで補足した作法（ERBでの型、`Integer(value, 10)`、実行権を取った後の読み直し）を
     `docs/development/backend.md`へ移すことは、別のタスクで扱う（関連PR #108は観点だけを足した）。
 - 関連: メインのPR #101、レビューの観点の追加は関連PR #108。
+- 追加（2026-12-15）: PR #104のレビューを受け、定期実行を作業ごとのJobに分けた（PR #104）。記録の無い外部資源の照合と、
+  後片付けの滞留の検知を7つ目のサブPRで足した（[TASK-009 orphan sweep Plan](2026-12-15-task-009-orphan-sweep.md)）。
 
 ## 17. 未決定事項（止まった理由）
 

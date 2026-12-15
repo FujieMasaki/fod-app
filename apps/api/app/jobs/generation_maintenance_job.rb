@@ -5,7 +5,10 @@ class GenerationMaintenanceJob < ApplicationJob
   TASKS = {
     "expiry" => ->(now) { GenerationExpiry.sweep(now:) },
     "cleanup_sweep" => ->(now) { GenerationCleanupSweep.sweep(now:) },
-    "consumed_attempts" => ->(now) { ConsumedRecordingAttempt.expired(now).delete_all }
+    "consumed_attempts" => ->(now) { ConsumedRecordingAttempt.expired(now).delete_all },
+    # 記録の無い外部資源の回収と、後片付けの滞留の検知（TASK-009 orphan sweep Plan）
+    "orphan_sweep" => ->(now) { GenerationOrphanSweep.sweep(now:) },
+    "overdue_check" => ->(now) { GenerationCleanupOverdue.check(now:) }
   }.freeze
 
   def perform(task)

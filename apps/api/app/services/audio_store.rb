@@ -51,6 +51,20 @@ class AudioStore
     GenerationProviders::Error.raise_from(e)
   end
 
+  Entry = Data.define(:key, :modified_at)
+
+  # 種類（`audio/`・`transcripts/`）の下のobjectをすべて、keyと更新時刻で返す（記録の無いobjectの照合に使う。
+  # GenerationOrphanSweep）。bucket全体を列挙しないよう、`<種類>/`の形だけを受け付ける
+  def entries_under(kind_prefix)
+    raise ArgumentError, "unexpected prefix" unless kind_prefix.match?(%r{\A[a-z]+/\z})
+
+    @client.list_objects_v2(bucket: @bucket, prefix: kind_prefix).each_page.flat_map do |page|
+      page.contents.map { Entry.new(key: it.key, modified_at: it.last_modified) }
+    end
+  rescue *GenerationProviders::AWS_ERRORS => e
+    GenerationProviders::Error.raise_from(e)
+  end
+
   def keys_under(prefix)
     @client.list_objects_v2(bucket: @bucket, prefix:).each_page.flat_map { |page| page.contents.map(&:key) }
   end

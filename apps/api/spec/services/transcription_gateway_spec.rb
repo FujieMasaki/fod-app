@@ -59,6 +59,36 @@ RSpec.describe TranscriptionGateway do
     expect(params).to eq(job_name_contains: "id-1")
   end
 
+  it "すべての状態のjobを、全ページにわたって名前と作成時刻で列挙する。外部の失敗は包む" do
+    created = Time.utc(2026, 12, 15)
+    client.stub_responses(:list_transcription_jobs, [
+                            { transcription_job_summaries: [{ transcription_job_name: "id-1", creation_time: created }],
+                              next_token: "next" },
+                            { transcription_job_summaries: [{ transcription_job_name: "id-2",
+                                                              creation_time: created }] },
+                            "BadRequestException"
+                          ])
+
+    expect(gateway.list_jobs).to eq([TranscriptionGateway::Job.new(name: "id-1", created_at: created),
+                                     TranscriptionGateway::Job.new(name: "id-2", created_at: created)])
+    expect(client.api_requests.first[:params]).to eq(max_results: 100)
+    expect { gateway.list_jobs }.to raise_error(GenerationProviders::Error)
+  end
+
+  it "jobが音声を読むbucketを返す。jobが無ければnil、BadRequestで一覧にあれば失敗にする" do
+    client.stub_responses(:get_transcription_job, [
+                            { transcription_job: { media: { media_file_uri: "s3://own-bucket/audio/x/1" } } },
+                            "NotFoundException", "BadRequestException", "BadRequestException"
+                          ])
+    client.stub_responses(:list_transcription_jobs, [
+                            { transcription_job_summaries: [] },
+                            { transcription_job_summaries: [{ transcription_job_name: "id-1" }] }
+                          ])
+
+    expect(Array.new(3) { gateway.media_bucket("id-1") }).to eq(["own-bucket", nil, nil])
+    expect { gateway.media_bucket("id-1") }.to raise_error(GenerationProviders::Error)
+  end
+
   it "jobを消す。既に無ければ成功" do
     client.stub_responses(:delete_transcription_job, [{}, "NotFoundException"])
 
