@@ -85,7 +85,15 @@ RSpec.describe GenerationMaintenanceJob do
     recurring = YAML.load(Rails.root.join("config/recurring.yml").read, aliases: true)
     tasks = recurring["production"].values.select { it["class"] == described_class.name }.pluck("args")
 
-    expect(tasks).to contain_exactly(["expiry"], ["cleanup_sweep"], ["consumed_attempts"])
+    expect(tasks).to contain_exactly(["expiry"], ["cleanup_sweep"], ["consumed_attempts"], ["orphan_sweep"],
+                                     ["overdue_check"])
     expect(tasks.flatten).to match_array(described_class::TASKS.keys)
+  end
+
+  it "記録の無い外部資源の照合と、後片付けの滞留の検知は10分ごとに動く" do
+    recurring = YAML.load(Rails.root.join("config/recurring.yml").read, aliases: true)["production"]
+
+    expect(recurring.values_at("generation_orphan_sweep", "generation_cleanup_overdue_check").pluck("schedule"))
+      .to eq(["every 10 minutes", "every 10 minutes"])
   end
 end
