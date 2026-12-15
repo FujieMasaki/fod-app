@@ -12,9 +12,10 @@
 
 ## 1. 運用
 
+- 別のPRでも出そうな誤検知は、まず[台帳](./false-positives.md)に記録し（記録する条件は台帳§1）、台帳§3の条件に達したらここへ観点として移す。
 - 文書だけの変更でもレビューを省かない。**仕様文書は実装の前提になるので、誤りは実装へそのまま流れる。**
 - この入口は、セルフレビュー・`code-reviewer`サブエージェント・Codexの最終チェックが共通で使う。
-  入口を増やしたら、[`AGENTS.md`](../../AGENTS.md)の表・`.claude/agents/code-reviewer.md`の手順2・
+  入口を増やしたら、[`AGENTS.md`](../../AGENTS.md)の表・`.claude/agents/`の該当するレビュアーの「読む入口」・
   [`final-check.md`](./final-check.md)の手順2・[`README.md`](../../README.md)の文書一覧の
   4か所へ接続する。
 - 強調記号の崩れは`pnpm lint:markdown`（`scripts/check-markdown.mjs`）が機械的に検出する。対象は
