@@ -50,9 +50,12 @@ RSpec.describe GenerationMaintenanceJob do
   end
 
   describe "障害の影響範囲" do
-    it "期限の到来が1件で例外を出しても、ほかの記録は期限で回し、最後にJobを失敗させる" do
-      broken = create(:generation, state: "failed", accepted_at: 25.hours.ago)
-      healthy = create(:generation, state: "failed", accepted_at: 25.hours.ago)
+    it "期限の到来が1件で例外を出しても、その後の記録も期限で回し、最後にJobを失敗させる" do
+      # 主キーの順に回るので、失敗する記録を必ず先にする
+      broken = create(:generation, id: "00000000-0000-4000-8000-000000000000", state: "failed",
+                                   accepted_at: 25.hours.ago)
+      healthy = create(:generation, id: "ffffffff-ffff-4fff-bfff-ffffffffffff", state: "failed",
+                                    accepted_at: 25.hours.ago)
       allow(GenerationCancellation).to receive(:request).and_call_original
       allow(GenerationCancellation).to receive(:request).with(hash_including(generation_id: broken.id))
                                                         .and_raise(ActiveRecord::StatementInvalid, "boom")
@@ -65,7 +68,7 @@ RSpec.describe GenerationMaintenanceJob do
         .with("generation expiry failed: generation_id=#{broken.id} error=ActiveRecord::StatementInvalid")
     end
 
-    it "取り消しで1件が失敗しても全文を返さない印は付け、印を付けられない記録があればJobを失敗させる" do
+    it "取り消しで1件が失敗しても全文を返さない印は付け、印の後にJobを積めなかった記録も失敗に数え、拾い直しが拾う" do
       broken = create(:generation, state: "failed", accepted_at: 25.hours.ago)
       saved = create(:generation, :transcribed, state: "succeeded_cleanup_pending", accepted_at: 25.hours.ago)
       unmarkable = create(:generation, :transcribed, state: "succeeded_cleanup_pending", accepted_at: 25.hours.ago)
@@ -74,12 +77,14 @@ RSpec.describe GenerationMaintenanceJob do
       allow(GenerationCleanupJob).to receive(:perform_later).with(unmarkable.id).and_raise(ActiveRecord::StatementInvalid)
       allow(Rails.logger).to receive(:error)
 
+      # 最初に失敗した記録の場所を残す
       expect { described_class.perform_now("expiry") }.to raise_error(ApplicationJob::Failed) do |error|
-        expect(error.message).to include("GenerationExpiry::SweepIncomplete")
-        # 最初に失敗した記録の場所を残す
-        expect(error.backtrace.first).not_to include("generation_expiry.rb")
+        expect([error.message, error.backtrace.first]).to match([/GenerationExpiry::SweepIncomplete/,
+                                                                 satisfy { it.exclude?("generation_expiry.rb") }])
       end
-      expect(saved.reload.transcript_withheld_at).to be_present
+      # 印の後にJobを積めなかった記録も、印は付いているので、実行権の持ち主がいない印付きの記録として拾い直しが拾う
+      expect([saved, unmarkable].map { it.reload.transcript_withheld_at.present? }).to eq([true, true])
+      expect(GenerationCleanupSweep.due(Time.current).pluck(:id)).to include(unmarkable.id)
       [broken, unmarkable].each { expect(Rails.logger).to have_received(:error).with(/generation_id=#{it.id} /) }
     end
 
