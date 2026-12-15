@@ -114,6 +114,22 @@ RSpec.describe GenerationOrphanSweep do
     expect(described_class.sweep).to have_attributes(reclaimed: 0, deferred: 1)
   end
 
+  it "見送った数に、別の環境の新しいjobだけの処理IDは数えない（退会の完了の判定を止めない）" do
+    transcriber.jobs["#{SecureRandom.uuid}-1"] =
+      { status: :in_progress, created_at: Time.current, bucket: "another-env-bucket" }
+
+    expect(described_class.sweep).to have_attributes(reclaimed: 0, waiting: 0, deferred: 0)
+  end
+
+  it "失敗で終わるときは、最初に失敗した処理IDの例外の場所を残す" do
+    orphan
+    storage.fail_next(:delete_prefix)
+
+    expect { described_class.sweep(now: later) }.to raise_error(described_class::Incomplete) do |error|
+      expect(error.backtrace.first).to include("fake_generation_providers.rb")
+    end
+  end
+
   it "列挙が失敗したら何も消さずに失敗する" do
     id = orphan
     transcriber.fail_next(:list_jobs)

@@ -31,7 +31,14 @@ module GenerationOrphanSweep
 
     resources = listed
     settled, young = orphans(resources).partition { resources.fetch(it)[:newest] <= now - GRACE }
-    tally(settled.map { |id| isolated(id) { reclaim(id, resources.fetch(id)) } }, deferred: young.size)
+    outcomes, errors = reclaim_all(settled, resources)
+    # 見送った数には、この環境の資源がある処理IDだけを数える（別の環境の新しいjobで、退会の完了の判定を止めない）
+    tally(outcomes, errors, deferred: young.count { ours?(resources.fetch(it)) })
+  end
+
+  def reclaim_all(ids, resources)
+    errors = []
+    [ids.map { |id| isolated(id, errors) { reclaim(id, resources.fetch(id)) } }, errors]
   end
 
   def orphans(resources) = resources.keys - Generation.where(id: resources.keys).pluck(:id)
@@ -44,9 +51,13 @@ module GenerationOrphanSweep
     false
   end
 
-  def tally(outcomes, deferred:)
-    failed = outcomes.count(:failed)
-    raise Incomplete, "#{failed} orphaned generations could not be reclaimed" if failed.positive?
+  # 最後の例外には、最初に失敗した処理IDの例外のbacktraceを移す（どこで落ちたかを失敗したJobの記録から追えるようにする）
+  def tally(outcomes, errors, deferred:)
+    if errors.any?
+      error = Incomplete.new("#{errors.size} orphaned generations could not be reclaimed")
+      error.set_backtrace(errors.first.backtrace)
+      raise error
+    end
 
     Result.new(reclaimed: outcomes.count(:reclaimed), waiting: outcomes.count(:waiting), deferred:)
   end
@@ -75,7 +86,7 @@ module GenerationOrphanSweep
     return :skipped if Generation.exists?(id:)
 
     jobs = owned_jobs(resource[:jobs])
-    return :skipped if jobs.empty? && !resource[:objects] # 別の環境のjobだけ
+    return :skipped unless ours?(resource, jobs) # 別の環境のjobだけ
     return :waiting if jobs.any? { GenerationProviders.transcriber.status(it) == :in_progress }
 
     delete_all(id, jobs)
@@ -83,6 +94,8 @@ module GenerationOrphanSweep
     Rails.logger.warn("generation orphan reclaimed: generation_id=#{id} jobs=#{jobs.size}")
     :reclaimed
   end
+
+  def ours?(resource, jobs = owned_jobs(resource[:jobs])) = resource[:objects] || jobs.any?
 
   def owned_jobs(names)
     bucket = GenerationSettings.bucket
@@ -95,12 +108,14 @@ module GenerationOrphanSweep
     jobs.each { GenerationProviders.transcriber.delete(it) }
   end
 
-  def isolated(id)
+  def isolated(id, errors)
     yield
   rescue StandardError => e
     Rails.logger.error("generation orphan sweep failed: generation_id=#{id} error=#{e.class.name}")
+    errors << e
     :failed
   end
-  private_class_method :orphans, :configured?, :tally, :listed, :object_sightings, :job_sightings, :reclaim,
-                       :owned_jobs, :delete_all, :isolated
+  private_class_method :reclaim_all, :orphans, :configured?, :tally, :listed, :object_sightings, :job_sightings,
+                       :reclaim,
+                       :ours?, :owned_jobs, :delete_all, :isolated
 end

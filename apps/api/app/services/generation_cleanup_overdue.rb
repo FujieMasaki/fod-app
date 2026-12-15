@@ -12,14 +12,18 @@ module GenerationCleanupOverdue
 
   # 状態ごとの件数を返す
   def check(now: Time.current)
-    overdue = Generation.where(retry_expires_at: ...(now - OVERDUE_AFTER))
-    counts = overdue.group(:state).count
-    return counts if counts.empty?
-
-    states = counts.sort.map { |state, count| "#{state}:#{count}" }.join(",")
-    oldest = overdue.minimum(:retry_expires_at).utc.iso8601
-    Rails.logger.error("generation cleanup overdue: count=#{counts.values.sum} states=#{states} " \
-                       "oldest_retry_expires_at=#{oldest}")
-    counts
+    # 件数と最も古い時刻を1つのqueryで取る（数えた後に後片付けが記録を消しても、食い違わないように）
+    rows = Generation.where(retry_expires_at: ...(now - OVERDUE_AFTER)).group(:state)
+                     .pluck(:state, Arel.sql("COUNT(*)"), Arel.sql("MIN(retry_expires_at)"))
+    report(rows) if rows.any?
+    rows.to_h { |state, count, _| [state, count] }
   end
+
+  def report(rows)
+    states = rows.sort.map { |state, count, _| "#{state}:#{count}" }.join(",")
+    oldest = rows.map(&:last).min.utc.iso8601
+    Rails.logger.error("generation cleanup overdue: count=#{rows.sum { it[1] }} states=#{states} " \
+                       "oldest_retry_expires_at=#{oldest}")
+  end
+  private_class_method :report
 end
