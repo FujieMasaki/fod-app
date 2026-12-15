@@ -1,8 +1,17 @@
 # 定期実行するJob（Solid Queueのscheduler）。
 default: &default
-  # 期限の到来と、再実行が要る後片付け（TASK-009）
-  generation_maintenance:
+  # 期限の到来・再実行が要る後片付け・使用済みattemptの掃除（TASK-009）。1つの失敗がほかを止めないよう、作業ごとに分ける
+  generation_expiry:
     class: GenerationMaintenanceJob
+    args: [expiry]
+    schedule: every minute
+  generation_cleanup_sweep:
+    class: GenerationMaintenanceJob
+    args: [cleanup_sweep]
+    schedule: every minute
+  consumed_recording_attempt_purge:
+    class: GenerationMaintenanceJob
+    args: [consumed_attempts]
     schedule: every minute
   # 止まった処理の回収（TASK-009）
   generation_watchdog:
