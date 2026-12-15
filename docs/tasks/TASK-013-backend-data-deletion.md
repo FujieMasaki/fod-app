@@ -15,6 +15,8 @@ TASK-002で決めた保持期間・削除主体・要求の受け付け方をBac
 
 2026-10-24にTASK-009が、処理中の一時データの後片付けと、退会・Dotの完全削除から呼ぶ入口を実装した（[TASK-009 Plan](../implementation-plans/2026-10-24-task-009-audio-generation.md)）。退会の受理は`GenerationWithdrawal.accept`（利用者の行のlock・`users.deletion_requested_at`と世代番号の更新・本人の全処理の取り消し・使用済みattemptの記録を1つのtransactionで行う）、完了の判定は`GenerationWithdrawal.settled?`、Dotの完全削除は`GenerationDotPurge.accept`を呼ぶ。`users`を直接書き換えて退会を受理しない（排他が外れる）。purgeと退会の受理は後片付けを始めるだけで（S3の削除は非同期のJob）、完了は記録が消えたことで判定する。Dotの行の削除と完了の表示の順序は本タスクで決める。Dotと利用者の行の削除、endpoint、ゴミ箱は本タスクで行う。
 
+2026-12-15に、実行権の期限を過ぎても動き続けた古い処理が記録を消した後にS3・Transcribeへ書いたものを、10分ごとの照合（`GenerationOrphanSweep`）が回収するようにした（[TASK-009 orphan sweep Plan](../implementation-plans/2026-12-15-task-009-orphan-sweep.md) §7-3）。照合は**最終的な回収**で、退会の**完了の表示**とは分ける。退会の完了は、(1) `GenerationWithdrawal.settled?`、(2) 受理から「最長の実行権（15分）+ 照合の猶予（30分）」の経過、(3) (2)の時刻より後に始まった照合が、失敗も非終端のjobの待ちも無く終わったこと（`GenerationOrphanSweep::Result`の`waiting`・`failed`が0）、の3つがそろってから表示する。(3)を判定するために照合が終わった時刻を残す仕組みは本タスクで作る。完了の後も、実行権の期限を過ぎて止まっていたプロセスが外部資源だけを作り直す可能性は残る（S3の書き込みは止められない。記録・Dotは条件付き更新と利用者の行のlock・世代番号で作り直されない）。その資源は処理IDだけの名前で利用者と結び付かず、次の照合が消す（現れてから最長で10分 + 30分）。lifecycleは照合も止まっていたときの保険。この残るリスクを利用者への説明でどう扱うかも本タスクで決める。
+
 ## 確認可能な完了条件
 
 - [ ] 本人によるDot等の削除要求を決定した手段で扱い、未認証・他人の要求では削除できない。
@@ -24,6 +26,7 @@ TASK-002で決めた保持期間・削除主体・要求の受け付け方をBac
 - [ ] 外部AI側のデータとログも保持方針に従って扱い、制御できる範囲・制約が文書と利用者への説明に一致する。
 - [ ] journaling等の関連現行文書へ実装された保持・削除方法を反映している。
 - [ ] 退会の受理は`GenerationWithdrawal.accept`、完了の判定は`GenerationWithdrawal.settled?`、Dotの完全削除は`GenerationDotPurge.accept`を通し、入口を通らない経路で`users`の退会の列（`deletion_requested_at`・`generation`）と`generations`を書き換えないことをtestで確かめている（TASK-009が実装した退会と進行中の処理の排他を外さないため）。
+- [ ] 退会の完了を、`settled?`・受理からの経過（実行権 + 照合の猶予）・その後に始まった照合が`waiting`・`failed`なしで終わったことの3つがそろってから表示し、そろう前は完了と表示しないことをtestで確かめている。完了の後に古い処理が外部資源を作り直したときに、次の照合が消すことも確かめている（[TASK-009 orphan sweep Plan](../implementation-plans/2026-12-15-task-009-orphan-sweep.md) §7-3）。
 - [ ] 退会した利用者の処理IDを引数に持つ失敗したJob（Solid Queueの`solid_queue_failed_executions`と`solid_queue_jobs`）を、退会で消すか、期限を決めて消すかを決め、[privacy.md](../privacy.md) §5-1「Jobの記録」の行に書いている（TASK-009は失敗したJobを人間が消すまで残すとした）。
 
 ## 依存するタスクID
