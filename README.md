@@ -102,7 +102,7 @@ User、認証、Dot、音声、AI処理のプロダクトAPIは未実装です�
 | [`docs/architecture.md`](docs/architecture.md) | 現在の構成と継続する設計判断 |
 | [`docs/development/`](docs/development/) | frontend / backend実装時の判断基準、PRの分割と人間のレビューの規約 |
 | [`docs/design-system.md`](docs/design-system.md) | UIを実装・変更する際のデザイン基準 |
-| [`docs/code-review/`](docs/code-review/) | frontend / backend / 仕様・設計文書のレビューの確認・報告方法、Codexの最終チェック、探索的な監査の観点 |
+| [`docs/code-review/`](docs/code-review/) | frontend / backend / 仕様・設計文書のレビューの確認・報告方法、専門別のサブエージェントに共通する規則、誤検知の台帳、Codexの最終チェック、探索的な監査の観点 |
 | [`docs/implementation-plans/`](docs/implementation-plans/) | 変更単位の判断と検証履歴 |
 
 AI作業時の必読順と更新ルールは[`AGENTS.md`](AGENTS.md)を参照してください。
