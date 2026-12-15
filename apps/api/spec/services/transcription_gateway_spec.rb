@@ -59,6 +59,22 @@ RSpec.describe TranscriptionGateway do
     expect(params).to eq(job_name_contains: "id-1")
   end
 
+  it "すべての状態のjobを、全ページにわたって名前と作成時刻で列挙する。外部の失敗は包む" do
+    created = Time.utc(2026, 12, 15)
+    client.stub_responses(:list_transcription_jobs, [
+                            { transcription_job_summaries: [{ transcription_job_name: "id-1", creation_time: created }],
+                              next_token: "next" },
+                            { transcription_job_summaries: [{ transcription_job_name: "id-2",
+                                                              creation_time: created }] },
+                            "BadRequestException"
+                          ])
+
+    expect(gateway.list_jobs).to eq([TranscriptionGateway::Job.new(name: "id-1", created_at: created),
+                                     TranscriptionGateway::Job.new(name: "id-2", created_at: created)])
+    expect(params).not_to include(:status)
+    expect { gateway.list_jobs }.to raise_error(GenerationProviders::Error)
+  end
+
   it "jobを消す。既に無ければ成功" do
     client.stub_responses(:delete_transcription_job, [{}, "NotFoundException"])
 

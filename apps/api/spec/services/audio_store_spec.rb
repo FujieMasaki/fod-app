@@ -63,6 +63,28 @@ RSpec.describe AudioStore do
     expect { store.delete_prefix(prefix) }.to raise_error(GenerationProviders::Error)
   end
 
+  it "種類のprefixの下を、全ページにわたってkeyと更新時刻で列挙する" do
+    modified_at = Time.utc(2026, 12, 15)
+    client.stub_responses(:list_objects_v2, [
+                            { contents: [{ key: "#{prefix}1", last_modified: modified_at }], is_truncated: true,
+                              next_continuation_token: "next" },
+                            { contents: [{ key: "#{prefix}2", last_modified: modified_at }] }
+                          ])
+
+    entries = store.entries_under("audio/")
+
+    expect(entries).to eq([AudioStore::Entry.new(key: "#{prefix}1", modified_at:),
+                           AudioStore::Entry.new(key: "#{prefix}2", modified_at:)])
+    expect(client.api_requests.map { it[:params][:prefix] }).to eq(%w[audio/ audio/])
+  end
+
+  it "種類のprefixの形でなければ列挙しない（bucket全体を列挙しない）。外部の失敗は包む" do
+    ["", "audio", prefix].each { |value| expect { store.entries_under(value) }.to raise_error(ArgumentError) }
+    client.stub_responses(:list_objects_v2, "AccessDenied")
+
+    expect { store.entries_under("audio/") }.to raise_error(GenerationProviders::Error)
+  end
+
   it "外部の失敗はmessageを写さず、元の例外もcauseに残さずに包む" do
     client.stub_responses(:put_object, Aws::S3::Errors::ServiceError.new(nil, "secret detail"))
 

@@ -36,7 +36,7 @@ module FakeGenerationProviders
 
     def put(key, body, content_type:)
       call!(:put)
-      @objects[key] = { body: body.respond_to?(:read) ? body.read : body, content_type: }
+      @objects[key] = { body: body.respond_to?(:read) ? body.read : body, content_type:, modified_at: Time.current }
     end
 
     def exists?(key)
@@ -61,6 +61,16 @@ module FakeGenerationProviders
       @objects.delete_if { |key, _| key.start_with?(prefix) }
     end
 
+    # 本物（AudioStore#entries_under）と同じく、種類のprefixの形だけを受け付ける
+    def entries_under(kind_prefix)
+      raise ArgumentError, "unexpected prefix" unless kind_prefix.match?(%r{\A[a-z]+/\z})
+
+      call!(:entries_under)
+      @objects.filter_map do |key, object|
+        AudioStore::Entry.new(key:, modified_at: object[:modified_at] || Time.current) if key.start_with?(kind_prefix)
+      end
+    end
+
     delegate :keys, to: :@objects
   end
 
@@ -81,7 +91,7 @@ module FakeGenerationProviders
       return :exists if @jobs.key?(job_name)
 
       @started << job_name
-      @jobs[job_name] = { status: :in_progress, media_key:, content_type:, output_key: }
+      @jobs[job_name] = { status: :in_progress, media_key:, content_type:, output_key:, created_at: Time.current }
       :started
     end
 
@@ -97,11 +107,17 @@ module FakeGenerationProviders
       @jobs.delete(job_name)
     end
 
+    def list_jobs
+      call!(:list_jobs)
+      @jobs.map { |name, job| TranscriptionGateway::Job.new(name:, created_at: job[:created_at] || Time.current) }
+    end
+
     # jobを終えて、結果を自前のbucketへ書き出す（Transcribeの出力と同じ形のJSON）
     def complete(job_name, text)
       job = @jobs.fetch(job_name)
       job[:status] = :completed
-      @storage.objects[job[:output_key]] = { body: { results: { transcripts: [{ transcript: text }] } }.to_json }
+      @storage.objects[job[:output_key]] = { body: { results: { transcripts: [{ transcript: text }] } }.to_json,
+                                             modified_at: Time.current }
     end
 
     def fail(job_name) = @jobs.fetch(job_name)[:status] = :failed

@@ -42,6 +42,18 @@ class TranscriptionGateway
     explain_refused_delete(job_name) if request_delete(job_name) == :refused
   end
 
+  Job = Data.define(:name, :created_at)
+
+  # すべての状態のjobを、名前と作成時刻で返す（記録の無いjobの照合に使う。GenerationOrphanSweep）。
+  # 状態を指定しない一覧は、すべての状態のjobを返す
+  def list_jobs
+    @client.list_transcription_jobs.each_page.flat_map do |page|
+      page.transcription_job_summaries.map { Job.new(name: it.transcription_job_name, created_at: it.creation_time) }
+    end
+  rescue *GenerationProviders::AWS_ERRORS => e
+    GenerationProviders::Error.raise_from(e)
+  end
+
   # 書き出された結果（JSON）から全文を取り出す。形が違えばnil。
   def self.text_from(json)
     parsed = JSON.parse(json)
