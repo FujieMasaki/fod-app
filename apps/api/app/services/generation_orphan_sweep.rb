@@ -95,7 +95,8 @@ module GenerationOrphanSweep
     :reclaimed
   end
 
-  def ours?(resource, jobs = owned_jobs(resource[:jobs])) = resource[:objects] || jobs.any?
+  # objectがあればTranscribeへ問い合わせない（見送りを数えるときに、余計な呼び出しとその失敗を増やさない）
+  def ours?(resource, jobs = nil) = resource[:objects] || (jobs || owned_jobs(resource[:jobs])).any?
 
   def owned_jobs(names)
     bucket = GenerationSettings.bucket
