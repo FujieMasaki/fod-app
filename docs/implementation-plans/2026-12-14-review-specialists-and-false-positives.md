@@ -265,7 +265,9 @@
   追加の回で、人間が判断する対象が台帳（securityと個人データ）と`pr-review-cycle`（securityだけ）で食い違っていたため、
   `pr-review-cycle`は条件の中身を書かずに台帳§3・§4を指す形にした。代わりのagentを使う判定を、積み重ねた前のPRで変えた
   定義も拾えるよう`origin/main...HEAD`の一覧で行うようにした。人間の判断（2026-12-15）で§5に既知の未検証の区切りを置き、
-  もう1回だけレビューを回した。
+  もう1回だけレビューを回した。Codexの最終チェック（1回目、LGTM）の後に、`security-reviewer`のLowに対応し、照らし合わせの規則
+  （`subagent-reviewers.md`）がこのPRか前のPRで変わっているときは台帳で何も外さないようにした（PRが自分のレビューに効く規則を
+  緩められないようにするため）。
   `pr-review-cycle`手順5は変えなかった（台帳と一致する指摘はレビュアーの段で外れ、手順5の分類の基準は変わらないため）。
   Planのファイル名を、Q1の判断に合わせて`security-reviewer-and-false-positives`から`review-specialists-and-false-positives`へ変えた。
 - 検証結果: `node scripts/check-markdown.mjs`（変更したmarkdown全件）と`node scripts/check-naming.mjs`が通った。
