@@ -65,14 +65,23 @@ module GenerationUploadCompletion
     holding = generation && holding?(generation, lease_token)
     return :superseded if generation && !holding && !winding_down?(generation)
 
-    GenerationProviders.storage.delete_prefix(GenerationNaming.audio_prefix(generation_id))
+    delete_own_audio(generation_id)
     GenerationCancellation.request(user_id: generation.user_id, generation_id:, reason: "withdrawn") if holding
     :canceled
   rescue GenerationGate::Denied
     :canceled
   end
 
+  # 消せなくても取り消しまでは進める。消し残した音声は、記録があれば取り消しの後片付けが、無ければ記録の無い外部資源の
+  # 照合（GenerationOrphanSweep）が消す
+  def delete_own_audio(generation_id)
+    GenerationProviders.storage.delete_prefix(GenerationNaming.audio_prefix(generation_id))
+  rescue GenerationProviders::Error => e
+    Rails.logger.warn("generation upload discard deferred: generation_id=#{generation_id} error=#{e.class.name}")
+  end
+
   def holding?(generation, token) = generation.state == Generation::UPLOADING && generation.lease_token == token
   def winding_down?(generation) = generation.canceled? || generation.state == Generation::SUCCEEDED_CLEANUP_PENDING
-  private_class_method :settle_failed_put, :same_generation?, :accept, :discard, :holding?, :winding_down?
+  private_class_method :settle_failed_put, :same_generation?, :accept, :discard, :delete_own_audio, :holding?,
+                       :winding_down?
 end

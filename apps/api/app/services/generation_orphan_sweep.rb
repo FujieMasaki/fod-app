@@ -1,0 +1,80 @@
+# 記録の無い外部資源の照合と回収（TASK-009 orphan sweep Plan §7-1）。実行権の期限が切れた後も動き続けた古い処理が、
+# 後片付けで記録を消した後にS3・Transcribeへ書いたものや、古い処理が自分で片付ける前に落ちて残ったものを消す。
+#
+# - 記録はいつも外部資源より先に作られ、記録を消した処理IDで記録は作り直されない（使用済みattempt・Dot・attemptの期限）。
+#   このため「記録が無い」は一度成り立てば変わらず、列挙と削除の間に状態が変わっても、記録の無い処理IDの資源は消してよい。
+#   前提が将来崩れたときに備え、新しい資源がある処理IDは猶予の間は扱わず、消す直前にも記録が無いことを確かめる。
+# - 状態を持たず、毎回列挙からやり直す。削除はどれも冪等なので、途中で落ちても次の回で続きを行える。
+# - 処理ID 1件の失敗はほかの処理IDを止めず、最後にJobを失敗させる（失敗を握りつぶさない）。
+module GenerationOrphanSweep
+  # 最長の実行権（15分）より長くとる。値は初期値
+  GRACE = 30.minutes
+  UUID = /\h{8}-\h{4}-\h{4}-\h{4}-\h{12}/
+  KEY_FORMAT = %r{\A(?:#{GenerationNaming::AUDIO_PREFIX}|#{GenerationNaming::TRANSCRIPT_PREFIX})/(#{UUID})/}
+  JOB_FORMAT = /\A(#{UUID})-\d+\z/
+
+  # 一部の処理IDの資源を消せなかった。ほかの処理IDは回し終えてから、Jobの失敗として残す
+  class Incomplete < StandardError; end
+
+  # 消した処理IDの数・非終端のjobを待った数・失敗した数（TASK-013が退会の完了の判定に使う）
+  Result = Data.define(:reclaimed, :waiting, :failed)
+
+  module_function
+
+  def sweep(now: Time.current)
+    resources = settled(listed, now)
+    orphans = resources.keys - Generation.where(id: resources.keys).pluck(:id)
+    tally(orphans.map { |id| isolated(id) { reclaim(id, resources.fetch(id)[:jobs]) } })
+  end
+
+  def tally(outcomes)
+    result = Result.new(reclaimed: outcomes.count(:reclaimed), waiting: outcomes.count(:waiting),
+                        failed: outcomes.count(:failed))
+    raise Incomplete, "#{result.failed} orphaned generations could not be reclaimed" if result.failed.positive?
+
+    result
+  end
+
+  # 処理IDごとに、jobの名前と、資源のうち一番新しい時刻。命名規則に合わない名前は扱わない
+  def listed
+    (object_sightings + job_sightings).group_by(&:first).transform_values do |rows|
+      { jobs: rows.filter_map(&:last), newest: rows.map { it[1] }.max }
+    end
+  end
+
+  # [処理ID, 時刻, job名かnil]
+  def object_sightings
+    [GenerationNaming::AUDIO_PREFIX, GenerationNaming::TRANSCRIPT_PREFIX]
+      .flat_map { GenerationProviders.storage.entries_under("#{it}/") }
+      .filter_map { |entry| (id = entry.key[KEY_FORMAT, 1]) && [id.downcase, entry.modified_at, nil] }
+  end
+
+  def job_sightings
+    GenerationProviders.transcriber.list_jobs
+                       .filter_map { |job| (id = job.name[JOB_FORMAT, 1]) && [id.downcase, job.created_at, job.name] }
+  end
+
+  # 一番新しい資源が猶予より古い処理IDだけ
+  def settled(resources, now) = resources.select { |_, resource| resource[:newest] <= now - GRACE }
+
+  # 非終端のjobがあれば、終端になってから消す（非終端のjobは消せず、終わった後に全文を書くため）
+  def reclaim(id, job_names)
+    return :skipped if Generation.exists?(id:)
+    return :waiting if job_names.any? { GenerationProviders.transcriber.status(it) == :in_progress }
+
+    GenerationProviders.storage.delete_prefix(GenerationNaming.audio_prefix(id))
+    GenerationProviders.storage.delete_prefix(GenerationNaming.transcript_prefix(id))
+    job_names.each { GenerationProviders.transcriber.delete(it) }
+    # 記録が無いのに資源が残っていた（古い処理の書き込みか、後片付けの取りこぼし）。監視で数える
+    Rails.logger.warn("generation orphan reclaimed: generation_id=#{id} jobs=#{job_names.size}")
+    :reclaimed
+  end
+
+  def isolated(id)
+    yield
+  rescue StandardError => e
+    Rails.logger.error("generation orphan sweep failed: generation_id=#{id} error=#{e.class.name}")
+    :failed
+  end
+  private_class_method :tally, :listed, :object_sightings, :job_sightings, :settled, :reclaim, :isolated
+end

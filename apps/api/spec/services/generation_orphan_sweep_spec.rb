@@ -1,0 +1,116 @@
+require "rails_helper"
+
+# 記録の無い外部資源の照合と回収（TASK-009 orphan sweep Plan §7-1・§14）。
+RSpec.describe GenerationOrphanSweep do
+  include ActiveJob::TestHelper
+
+  include_context "with fake generation providers"
+
+  let(:user) { create(:user) }
+  let(:later) { (described_class::GRACE + 1.second).from_now }
+
+  # 記録を消した後に残った処理の資源（音声・全文・終端のjob）
+  def orphan(job_status: :completed)
+    id = SecureRandom.uuid
+    storage.objects["audio/#{id}/1"] = { body: "audio", modified_at: Time.current }
+    storage.objects["transcripts/#{id}/1.json"] = { body: "{}", modified_at: Time.current }
+    transcriber.jobs["#{id}-1"] = { status: job_status, created_at: Time.current }
+    id
+  end
+
+  def remains(id) = [storage.keys.grep(/#{id}/), transcriber.jobs.keys.grep(/#{id}/)]
+
+  before { allow(Rails.logger).to receive_messages(warn: nil, error: nil) }
+
+  it "記録がある処理の資源は、どの状態でも消さない" do
+    owned = Generation::STATES.map do |state|
+      create(:generation, :transcribed, user:, state:).tap { seed_resources(it) }
+    end
+
+    expect(described_class.sweep(now: later)).to have_attributes(reclaimed: 0, waiting: 0, failed: 0)
+    owned.each { expect(remains(it.id).map(&:size)).to eq([2, 1]) }
+  end
+
+  it "記録が無く猶予より古い処理の音声・全文・jobを消し、消したことをwarnのログに残す" do
+    id = orphan
+
+    expect(described_class.sweep(now: later)).to have_attributes(reclaimed: 1, waiting: 0, failed: 0)
+    expect(remains(id)).to eq([[], []])
+    expect(Rails.logger).to have_received(:warn).with("generation orphan reclaimed: generation_id=#{id} jobs=1")
+  end
+
+  it "記録が無くても、資源のどれかが猶予より新しい処理IDは、その回は消さない" do
+    id = orphan
+    storage.objects["audio/#{id}/2"] = { body: "audio", modified_at: later - 1.minute }
+
+    described_class.sweep(now: later)
+
+    expect(remains(id).map(&:size)).to eq([3, 1])
+  end
+
+  it "記録の無い処理のjobが非終端なら何も消さず、終端になった次の回で全部消す" do
+    id = orphan(job_status: :in_progress)
+
+    expect(described_class.sweep(now: later)).to have_attributes(reclaimed: 0, waiting: 1)
+    expect(remains(id).map(&:size)).to eq([2, 1])
+
+    transcriber.jobs["#{id}-1"][:status] = :completed
+    expect(described_class.sweep(now: later)).to have_attributes(reclaimed: 1)
+    expect(remains(id)).to eq([[], []])
+  end
+
+  it "列挙の後・削除の前に記録が現れたら（消す直前の確認）、消さない" do
+    id = orphan
+    transcriber.before_next(:list_jobs) { create(:generation, :transcribed, id:, user:, state: "failed") }
+
+    expect(described_class.sweep(now: later)).to have_attributes(reclaimed: 0)
+    expect(remains(id).map(&:size)).to eq([2, 1])
+  end
+
+  it "1件の削除が失敗しても、ほかの処理IDを消してからJobを失敗させ、次の回で残りを消す（冪等）" do
+    ids = [orphan, orphan]
+    storage.fail_next(:delete_prefix)
+
+    expect { described_class.sweep(now: later) }.to raise_error(described_class::Incomplete)
+    expect(ids.map { remains(it).flatten.empty? }).to contain_exactly(true, false)
+    expect(Rails.logger).to have_received(:error).with(/\Ageneration orphan sweep failed: .* error=GenerationProviders::Error\z/)
+
+    expect(described_class.sweep(now: later)).to have_attributes(reclaimed: 1, failed: 0)
+    expect(ids.map { remains(it) }).to all(eq([[], []]))
+  end
+
+  it "列挙が失敗したら何も消さずに失敗する" do
+    id = orphan
+    transcriber.fail_next(:list_jobs)
+
+    expect { described_class.sweep(now: later) }.to raise_error(GenerationProviders::Error)
+    expect(remains(id).map(&:size)).to eq([2, 1])
+  end
+
+  it "命名規則に合わないkey・job名には触れない" do
+    storage.objects["audio/not-a-generation/1"] = { body: "audio", modified_at: Time.current }
+    storage.objects["other/#{SecureRandom.uuid}/1"] = { body: "x", modified_at: Time.current }
+    transcriber.jobs["someone-elses-job"] = { status: :completed, created_at: Time.current }
+
+    described_class.sweep(now: later)
+
+    expect(storage.keys.size).to eq(2)
+    expect(transcriber.jobs.keys).to eq(["someone-elses-job"])
+  end
+
+  it "経路(B): 実行権を確かめた後・jobを始める前に後片付けが記録を消し、その後に作られたjobと全文を消す" do
+    generation = create(:generation, user:, state: "accepted").tap { seed_resources(it) }
+    transcriber.before_next(:start) do
+      GenerationCancellation.cancel_by_user(user:, generation_id: generation.id)
+      expect(GenerationCleanup.perform(generation.id, now: (GenerationGate::LEASE_DURATION + 1.second).from_now))
+        .to eq(:done)
+    end
+
+    expect(GenerationTranscription.start(generation.id)).to eq(:canceled)
+    transcriber.complete(GenerationNaming.job_name(generation.id, 1), "消したはずの全文")
+    expect(remains(generation.id).map(&:size)).to eq([1, 1])
+
+    expect(described_class.sweep(now: later)).to have_attributes(reclaimed: 1)
+    expect(remains(generation.id)).to eq([[], []])
+  end
+end

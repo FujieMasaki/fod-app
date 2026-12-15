@@ -260,6 +260,37 @@ RSpec.describe GenerationUpload do
     expect(storage.objects).to be_empty
   end
 
+  describe "置いた後の自分の片付けで音声を消せなかった（TASK-009 orphan sweep Plan §7-4）" do
+    before { allow(Rails.logger).to receive(:warn) }
+
+    it "経路(A): 記録が消えた後に置かれた音声を消せなくても、記録の無い外部資源の照合が消す" do
+      storage.before_next(:put) do
+        GenerationWithdrawal.accept(user)
+        Generation.where(id: attempt.id).delete_all
+        storage.fail_next(:delete_prefix)
+      end
+
+      expect(upload.first.problem).to eq(:account_deletion_in_progress)
+      expect(storage.keys).to eq(["audio/#{attempt.id}/1"])
+
+      GenerationOrphanSweep.sweep(now: (GenerationOrphanSweep::GRACE + 1.second).from_now)
+      expect(storage.keys).to be_empty
+    end
+
+    it "実行権を持ったまま世代がずれたなら、音声を消せなくても取り消しへ回す" do
+      storage.before_next(:put) do
+        user.update!(generation: user.generation + 1)
+        storage.fail_next(:delete_prefix)
+      end
+
+      upload
+
+      expect(generation).to have_attributes(state: "cancel_requested", cancel_reason: "withdrawn")
+      expect(Rails.logger).to have_received(:warn)
+        .with("generation upload discard deferred: generation_id=#{attempt.id} error=GenerationProviders::Error")
+    end
+  end
+
   describe "置いている間に実行権を失った（PUTが実行権の期限とwatchdogの猶予を超えた）" do
     let(:late) { (GenerationUpload::LEASE_DURATION + GenerationWatchdog::STALE_AFTER + 1.second).from_now }
 
