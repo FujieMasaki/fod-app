@@ -84,9 +84,9 @@
 
 ### 同じ変更で更新する現行文書
 
-- `AGENTS.md`（PRの節のレビュー段の記述）
+- `AGENTS.md`（PRの節のレビュー段の記述、文書の役割の`docs/code-review/`の行、Code Reviewの誤検知の扱い）
 - `docs/architecture.md`（担当表と理由）
-- `.claude/skills/pr-review-cycle/SKILL.md`（段の表・手順3・手順8）
+- `.claude/skills/pr-review-cycle/SKILL.md`（段の表・手順3・手順5のsecurityの判断の根拠・手順8・止まる条件）
 - `.claude/agents/code-reviewer.md`（担当をアプリの外に絞る、共通規則へ移す）
 - `docs/code-review/frontend/README.md`・`backend/README.md` §1（誤検知の扱いを台帳へ接続）
 - `docs/code-review/documentation.md` §1（入口の接続先を専任レビュアーの定義に変える）
@@ -187,8 +187,8 @@
 - 新規: `docs/code-review/false-positives.md`（誤検知の台帳。最初は項目がなく、形式と規則だけを置く）
 - 新規: このPlan
 - 変更: `.claude/agents/code-reviewer.md`（担当をアプリの外に絞り、共通の規則を共通文書へ移す）
-- 変更: `.claude/skills/pr-review-cycle/SKILL.md`（段の表、手順3の振り分け・並列起動・LGTM・回数、手順8の台帳への記録と整理）
-- 変更: `AGENTS.md`（PRの節：サブエージェントの段の記述）
+- 変更: `.claude/skills/pr-review-cycle/SKILL.md`（段の表、手順3の振り分け・並列起動・LGTM・回数、手順5のsecurityの判断の根拠、手順8の台帳への記録と整理、止まる条件）
+- 変更: `AGENTS.md`（PRの節：サブエージェントの段の記述、文書の役割、Code Reviewの誤検知の扱い）
 - 変更: `docs/architecture.md`（担当表、分け方と台帳を読む段を限る理由）
 - 変更: `docs/code-review/frontend/README.md`・`backend/README.md`（§1の誤検知の扱い）
 - 変更: `docs/code-review/documentation.md`（§1の接続先）
@@ -255,7 +255,7 @@
 
 ## 16. Completion Record
 
-- 状態: 2026-12-14 実装済み。PRのレビューと§14 Manualの確認は未実施
+- 状態: 2026-12-14 実装済み。2026-12-15時点でPRのレビュー中（経緯は下の実装差異）。§14 Manualの確認は未実施
 - 実装差異: PR #162のサブエージェントのレビューで、§7.2の3・4に次を足した（台帳を通ってsecurityの指摘が消える経路と、
   出現が増えない問題をふさぐため）: 同じPRで足した項目では外さない、台帳で外した指摘も出現に数える、securityの項目は人間の判断の
   記録へのリンクを必須にする、securityの項目を指針へ移すときは人間が判断する。2回目のレビューで、レビュアーに渡す台帳を`origin/main`の版に固定した
@@ -273,7 +273,8 @@
   緩められないようにするため）。その後のレビューで、この条件にレビュアー自身の定義と`pr-review-cycle`を加え、§14 Manualの台帳の
   確認を、mainに入った後の状態を模した一覧を渡す形に直した。さらに、Codexのsecurityの指摘を分類する手順5と止まる条件で、根拠に
   使う人間の判断をこのタスクのPlanに限り、台帳を使わないと明記した。AGENTS.mdの「Code Review」の誤検知の扱いも台帳を指す形に揃えた。
-  `pr-review-cycle`手順5は変えなかった（台帳と一致する指摘はレビュアーの段で外れ、手順5の分類の基準は変わらないため）。
+  `pr-review-cycle`手順5の分類の基準は変えず、securityの判断の根拠をこのタスクのPlanに限る1文だけを足した（台帳と一致する指摘は
+  レビュアーの段で外れるため）。
   Planのファイル名を、Q1の判断に合わせて`security-reviewer-and-false-positives`から`review-specialists-and-false-positives`へ変えた。
 - 検証結果: `node scripts/check-markdown.mjs`（変更したmarkdown全件）と`node scripts/check-naming.mjs`が通った。
   変更したmarkdownの相対リンクがすべて存在するファイルを指すことを確かめた。worktreeに依存を入れていないため、
