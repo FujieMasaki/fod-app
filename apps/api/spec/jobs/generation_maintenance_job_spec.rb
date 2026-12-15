@@ -6,7 +6,7 @@ RSpec.describe GenerationMaintenanceJob do
   it "期限の到来した処理を後片付けへ回す" do
     expired = create(:generation, state: "failed", accepted_at: 25.hours.ago)
 
-    described_class.perform_now
+    described_class.perform_now("expiry")
 
     expect(expired.reload).to have_attributes(state: "cancel_requested", cancel_reason: "expired")
   end
@@ -20,7 +20,7 @@ RSpec.describe GenerationMaintenanceJob do
     acknowledged = create(:generation, :transcribed, state: "succeeded_cleanup_pending",
                                                      transcript_withheld_at: Time.current)
 
-    described_class.perform_now
+    described_class.perform_now("cleanup_sweep")
 
     enqueued = enqueued_jobs.select { it["job_class"] == "GenerationCleanupJob" }.map { it["arguments"].first }
     expect(enqueued).to contain_exactly(lapsed.id, acknowledged.id)
@@ -33,7 +33,7 @@ RSpec.describe GenerationMaintenanceJob do
     running = create(:generation, state: "cancel_requested", cancel_reason: "canceled",
                                   lease_expires_at: 1.minute.from_now)
 
-    described_class.perform_now
+    described_class.perform_now("cleanup_sweep")
 
     enqueued = enqueued_jobs.select { it["job_class"] == "GenerationCleanupJob" }.map { it["arguments"].first }
     expect(enqueued).to contain_exactly(unowned.id, lapsed.id)
@@ -44,14 +44,48 @@ RSpec.describe GenerationMaintenanceJob do
     ConsumedRecordingAttempt.create!(id: SecureRandom.uuid, expires_at: 1.second.ago)
     live = ConsumedRecordingAttempt.create!(id: SecureRandom.uuid, expires_at: 1.hour.from_now)
 
-    described_class.perform_now
+    described_class.perform_now("consumed_attempts")
 
     expect(ConsumedRecordingAttempt.pluck(:id)).to eq([live.id])
   end
 
-  it "定期実行に登録されている" do
-    recurring = YAML.load(Rails.root.join("config/recurring.yml").read, aliases: true)
+  describe "障害の影響範囲" do
+    it "期限の到来が1件で例外を出しても、ほかの記録は期限で回し、最後にJobを失敗させる" do
+      broken = create(:generation, state: "failed", accepted_at: 25.hours.ago)
+      healthy = create(:generation, state: "failed", accepted_at: 25.hours.ago)
+      allow(GenerationCancellation).to receive(:request).and_call_original
+      allow(GenerationCancellation).to receive(:request).with(hash_including(generation_id: broken.id))
+                                                        .and_raise(ActiveRecord::StatementInvalid, "boom")
+      allow(Rails.logger).to receive(:error)
 
-    expect(recurring.dig("production", "generation_maintenance", "class")).to eq(described_class.name)
+      expect { described_class.perform_now("expiry") }
+        .to raise_error(ApplicationJob::Failed, /GenerationExpiry::SweepIncomplete/)
+      expect(healthy.reload).to have_attributes(state: "cancel_requested", cancel_reason: "expired")
+      expect(Rails.logger).to have_received(:error)
+        .with("generation expiry failed: generation_id=#{broken.id} error=ActiveRecord::StatementInvalid")
+    end
+
+    it "期限の到来が失敗し続けても、後片付けの拾い直しと使用済みattemptの掃除は別のJobとして動く" do
+      allow(GenerationExpiry).to receive(:sweep).and_raise(ActiveRecord::StatementInvalid, "boom")
+      lapsed = create(:generation, state: "cleanup_pending", lease_token: SecureRandom.uuid,
+                                   lease_expires_at: 1.second.ago)
+      ConsumedRecordingAttempt.create!(id: SecureRandom.uuid, expires_at: 1.second.ago)
+
+      expect { described_class.perform_now("expiry") }.to raise_error(ApplicationJob::Failed)
+      described_class.perform_now("cleanup_sweep")
+      described_class.perform_now("consumed_attempts")
+
+      enqueued = enqueued_jobs.select { it["job_class"] == "GenerationCleanupJob" }.map { it["arguments"].first }
+      expect(enqueued).to eq([lapsed.id])
+      expect(ConsumedRecordingAttempt.count).to eq(0)
+    end
+  end
+
+  it "作業ごとに別の定期実行として登録されている" do
+    recurring = YAML.load(Rails.root.join("config/recurring.yml").read, aliases: true)
+    tasks = recurring["production"].values.select { it["class"] == described_class.name }.pluck("args")
+
+    expect(tasks).to contain_exactly(["expiry"], ["cleanup_sweep"], ["consumed_attempts"])
+    expect(tasks.flatten).to match_array(described_class::TASKS.keys)
   end
 end
