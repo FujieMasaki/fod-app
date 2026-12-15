@@ -28,6 +28,13 @@ class RateLimiter
                key:, window_started_at: window)
   end
 
+  # 数えずに、次の1回が今の枠に収まるかを確かめる。収まらなければ枠が空くまでの秒数を、収まればnilを返す
+  def wait_seconds(key, now: Time.current)
+    window = window_start(now)
+    count = RateLimitCounter.where(key_digest: digest(key), window_started_at: window).pick(:count) || 0
+    retry_after(window, now) if count >= @limit
+  end
+
   # hitで数えた1回分を戻す（数えたのと同じ枠から）。「先に数えて枠を予約し、数えなくてよかったら戻す」
   # ことで、確かめてから数えるまでの間に同時のrequestが割り込むのを防ぐ。
   def release(result)
