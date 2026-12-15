@@ -1,8 +1,9 @@
 # 最終チェック（Codex）
 
 `pr-review-cycle`の最後の段階で、Codexが行うレビューの役割と手順を定める。前段では
-Claude Codeのセルフレビューとサブエージェント（[`code-reviewer`](../../.claude/agents/code-reviewer.md)）が
-論点を広く拾っている。この段階は、**少数の指摘を実際に確かめて当てる**ことに集中する。
+Claude Codeのセルフレビューと専門別のサブエージェント（[`subagent-reviewers.md`](./subagent-reviewers.md)）が
+論点を観点ごとに拾っている。[誤検知の台帳](./false-positives.md)は、指摘を外す根拠に使わない（前段のふるいを通らない独立した確認を残すため）。
+台帳を変える差分は、ほかの文書と同じくレビューする。この段階は、**少数の指摘を実際に確かめて当てる**ことに集中する。
 
 レビュー観点の正本は各領域のREADMEと`security.md`であり、この文書には複製しない。
 
