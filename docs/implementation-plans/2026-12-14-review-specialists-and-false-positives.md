@@ -272,8 +272,9 @@
   （`subagent-reviewers.md`）がこのPRか前のPRで変わっているときは台帳で何も外さないようにした（PRが自分のレビューに効く規則を
   緩められないようにするため）。その後のレビューで、この条件にレビュアー自身の定義と`pr-review-cycle`を加え、§14 Manualの台帳の
   確認を、mainに入った後の状態を模した一覧を渡す形に直した。さらに、Codexのsecurityの指摘を分類する手順5と止まる条件で、根拠に
-  使う人間の判断をこのタスクのPlanに限り、台帳を使わないと明記した。AGENTS.mdの「Code Review」の誤検知の扱いも台帳を指す形に揃えた。
-  `pr-review-cycle`手順5の分類の基準は変えず、securityの判断の根拠をこのタスクのPlanに限る1文だけを足した（台帳と一致する指摘は
+  使う人間の判断を手順3と同じくこのPRについての記録（このタスクのPlan、なければPR本文）に限り、台帳を使わないと明記した。
+  `git fetch`が失敗したときは台帳と一覧を渡さないことも足した。AGENTS.mdの「Code Review」の誤検知の扱いも台帳を指す形に揃えた。
+  `pr-review-cycle`手順5の分類の基準は変えず、securityの判断の根拠を手順3の記録に限る1文だけを足した（台帳と一致する指摘は
   レビュアーの段で外れるため）。
   Planのファイル名を、Q1の判断に合わせて`security-reviewer-and-false-positives`から`review-specialists-and-false-positives`へ変えた。
 - 検証結果: `node scripts/check-markdown.mjs`（変更したmarkdown全件）と`node scripts/check-naming.mjs`が通った。
