@@ -65,6 +65,24 @@ RSpec.describe GenerationMaintenanceJob do
         .with("generation expiry failed: generation_id=#{broken.id} error=ActiveRecord::StatementInvalid")
     end
 
+    it "取り消しで1件が失敗しても全文を返さない印は付け、印を付けられない記録があればJobを失敗させる" do
+      broken = create(:generation, state: "failed", accepted_at: 25.hours.ago)
+      saved = create(:generation, :transcribed, state: "succeeded_cleanup_pending", accepted_at: 25.hours.ago)
+      unmarkable = create(:generation, :transcribed, state: "succeeded_cleanup_pending", accepted_at: 25.hours.ago)
+      allow(GenerationCancellation).to receive(:request).and_raise(ActiveRecord::StatementInvalid, "boom")
+      allow(GenerationCleanupJob).to receive(:perform_later).and_call_original
+      allow(GenerationCleanupJob).to receive(:perform_later).with(unmarkable.id).and_raise(ActiveRecord::StatementInvalid)
+      allow(Rails.logger).to receive(:error)
+
+      expect { described_class.perform_now("expiry") }.to raise_error(ApplicationJob::Failed) do |error|
+        expect(error.message).to include("GenerationExpiry::SweepIncomplete")
+        # 最初に失敗した記録の場所を残す
+        expect(error.backtrace.first).not_to include("generation_expiry.rb")
+      end
+      expect(saved.reload.transcript_withheld_at).to be_present
+      [broken, unmarkable].each { expect(Rails.logger).to have_received(:error).with(/generation_id=#{it.id} /) }
+    end
+
     it "期限の到来が失敗し続けても、後片付けの拾い直しと使用済みattemptの掃除は別のJobとして動く" do
       allow(GenerationExpiry).to receive(:sweep).and_raise(ActiveRecord::StatementInvalid, "boom")
       lapsed = create(:generation, state: "cleanup_pending", lease_token: SecureRandom.uuid,
