@@ -24,7 +24,7 @@
   "devDependencies": {
     "@fontsource/zen-kaku-gothic-new": "5.3.2",
     "@fontsource/zen-old-mincho": "5.3.2",
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.1",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
